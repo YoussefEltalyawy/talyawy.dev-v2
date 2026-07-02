@@ -123,14 +123,14 @@ export default function ServicesSection() {
     <section
       ref={containerRef}
       id="services"
-      className="relative w-full overflow-hidden text-[#e8ddd0]"
+      className="relative w-full overflow-hidden text-[#243323]"
     >
-      {/* ── Olive background ────────────────────────────────────────────────── */}
+      {/* ── Cream background ────────────────────────────────────────────────── */}
       <div className="absolute inset-0 flex pointer-events-none" aria-hidden>
         {[...Array(5)].map((_, i) => (
           <div
             key={i}
-            className="srv-bg-panel flex-1 h-full bg-[#243323] scale-x-[1.02]"
+            className="srv-bg-panel flex-1 h-full bg-[#e8ddd0] scale-x-[1.02]"
             style={{ clipPath: "inset(100% 0% 0% 0%)" }}
           />
         ))}
@@ -151,7 +151,7 @@ export default function ServicesSection() {
       {/* ── Content ─────────────────────────────────────────────────────────── */}
       <div className="relative z-10 px-8 md:px-12 pt-10 pb-20 md:pt-14 md:pb-28 w-full text-left">
         
-        <p className="srv-label mb-16 md:mb-24 text-[11px] md:text-xs uppercase tracking-[0.25em] text-[#e8ddd0]/50 font-kh-teka opacity-0">
+        <p className="srv-label mb-16 md:mb-24 text-[11px] md:text-xs uppercase tracking-[0.25em] text-[#243323]/50 font-kh-teka opacity-0">
           [03 / the services]
         </p>
 
@@ -160,7 +160,7 @@ export default function ServicesSection() {
           {services.map((svc) => (
             <div 
               key={svc.id} 
-              className="service-item group relative border-t border-[#e8ddd0]/[0.13] py-8 md:py-12 cursor-pointer opacity-0"
+              className="service-item group relative border-t border-[#243323]/[0.13] py-8 md:py-12 cursor-pointer opacity-0"
             >
               <h3 className="text-[clamp(1.8rem,4.5vw,4.5rem)] leading-[1.05] tracking-tight flex flex-wrap items-baseline justify-start gap-x-3 md:gap-x-4">
                 
@@ -181,7 +181,7 @@ export default function ServicesSection() {
                   
                   {/* Active Serif */}
                   {/* Started at translate-y-[140%] to hide the deep italic descenders perfectly */}
-                  <span className="col-start-1 row-start-1 translate-y-[140%] font-editorial italic text-[#e8ddd0] [transform:translateZ(0)] transition-transform duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:translate-y-0 group-[.is-active]:translate-y-0">
+                  <span className="col-start-1 row-start-1 translate-y-[140%] font-editorial italic text-[#243323] [transform:translateZ(0)] transition-transform duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:translate-y-0 group-[.is-active]:translate-y-0">
                     {svc.emphasis}
                   </span>
                   
@@ -197,7 +197,7 @@ export default function ServicesSection() {
               {/* ── Testimonial Reveal ────────────────────────────────────────── */}
               <div className="grid grid-rows-[0fr] transition-[grid-template-rows] duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:grid-rows-[1fr] group-[.is-active]:grid-rows-[1fr]">
                 <div className="overflow-hidden">
-                  <p className="pt-4 md:pt-6 font-editorial italic text-[#e8ddd0]/50 text-sm md:text-lg max-w-md text-left">
+                  <p className="pt-4 md:pt-6 font-editorial italic text-[#243323]/50 text-sm md:text-lg max-w-md text-left">
                     {svc.testimonial}
                   </p>
                 </div>
@@ -207,7 +207,7 @@ export default function ServicesSection() {
           ))}
 
           {/* Closing rule */}
-          <div className="h-px w-full bg-[#e8ddd0]/[0.13]" aria-hidden />
+          <div className="h-px w-full bg-[#243323]/[0.13]" aria-hidden />
         </div>
       </div>
     </section>
