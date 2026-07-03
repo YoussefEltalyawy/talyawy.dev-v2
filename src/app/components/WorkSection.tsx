@@ -449,13 +449,44 @@ export default function WorkSection() {
                                 type="button"
                                 data-project-id={project.id}
                                 onClick={() => handleProjectClick(project)}
-                                className="group relative inline-flex text-left text-lg sm:text-xl md:text-2xl lg:text-2xl leading-[1.1] tracking-tight font-kh-teka font-medium text-white transition-[opacity,transform,color] duration-300 hover:opacity-100"
+                                className="group relative inline-flex items-center gap-2 text-left text-lg sm:text-xl md:text-2xl lg:text-2xl leading-[1.1] tracking-tight font-kh-teka font-medium text-white transition-[opacity,transform,color] duration-300 hover:opacity-100"
                                 style={{
                                     opacity: isSelected ? 1 : 0.55,
                                 }}
                                 aria-current={isSelected ? "true" : undefined}
+                                aria-label={
+                                    isSelected
+                                        ? `Open ${project.name} — currently previewing, click to visit site`
+                                        : `Preview ${project.name}`
+                                }
                             >
                                 <span className="relative z-10">{project.name}</span>
+                                {/* Click-to-open affordance — only shown on the active
+                                    project, since that's the one a second click will
+                                    navigate away from. Nudges on hover to read as a
+                                    real external-link cue rather than decoration. */}
+                                <svg
+                                    aria-hidden="true"
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    className="relative z-10 shrink-0 transition-all duration-500 ease-out group-hover:translate-x-[2px] group-hover:-translate-y-[2px]"
+                                    style={{
+                                        width: "0.95rem",
+                                        height: "0.95rem",
+                                        opacity: isSelected ? 0.9 : 0,
+                                        transform: isSelected
+                                            ? "translate(0, 0) scale(1)"
+                                            : "translate(-4px, 4px) scale(0.6)",
+                                    }}
+                                >
+                                    <path
+                                        d="M7 17L17 7M17 7H8M17 7V16"
+                                        stroke="currentColor"
+                                        strokeWidth={2}
+                                        strokeLinecap="round"
+                                        strokeLinejoin="round"
+                                    />
+                                </svg>
                                 {/* Animated underline sweep */}
                                 <span
                                     className="absolute left-0 -bottom-[0.1em] h-[1px] bg-white transition-all duration-500 ease-out"

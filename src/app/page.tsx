@@ -3,6 +3,7 @@ import AtmosphereSection from '@/app/components/AtmosphereSection';
 import WorkSection from '@/app/components/WorkSection';
 import ServicesSection from './components/ServiceSection';
 import ContactSection from './components/ContactSection';
+import Footer from './components/Footer';
 
 export default function Home() {
   return (
@@ -12,6 +13,7 @@ export default function Home() {
       <WorkSection />
       <ServicesSection/>
       <ContactSection />
+      <Footer />
     </>
   );
 }
