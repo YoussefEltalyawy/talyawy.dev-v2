@@ -469,15 +469,12 @@ export default function WorkSection() {
                                     aria-hidden="true"
                                     viewBox="0 0 24 24"
                                     fill="none"
-                                    className="relative z-10 shrink-0 transition-all duration-500 ease-out group-hover:translate-x-[2px] group-hover:-translate-y-[2px]"
-                                    style={{
-                                        width: "0.95rem",
-                                        height: "0.95rem",
-                                        opacity: isSelected ? 0.9 : 0,
-                                        transform: isSelected
-                                            ? "translate(0, 0) scale(1)"
-                                            : "translate(-4px, 4px) scale(0.6)",
-                                    }}
+                                    className={`relative z-10 shrink-0 origin-center transition-all duration-500 ease-out group-hover:translate-x-[2px] group-hover:-translate-y-[2px] ${
+                                        isSelected
+                                            ? "opacity-90 scale-100"
+                                            : "opacity-0 scale-50"
+                                    }`}
+                                    style={{ width: "0.8em", height: "0.8em" }}
                                 >
                                     <path
                                         d="M7 17L17 7M17 7H8M17 7V16"

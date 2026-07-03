@@ -70,20 +70,21 @@ export default function Footer() {
   return (
     <footer
       ref={containerRef}
-      className="relative w-full overflow-hidden bg-[#111B11] text-[#e8ddd0]"
+      className="relative w-full overflow-hidden bg-[#0A100A] text-[#e8ddd0]"
     >
       <div className="relative z-10 flex flex-col px-8 md:px-12 pt-16 pb-8 md:pt-20 md:pb-10">
         <div className="footer-wordmark opacity-0 flex items-center justify-center">
           <AsciiWordmark
             text="talyawy"
-            className="w-full h-[7.5rem] sm:h-[9rem] md:h-[12rem]"
+            className="w-full h-[9rem] sm:h-[11rem] md:h-[15rem] lg:h-[17rem]"
           />
         </div>
 
         <div className="footer-row opacity-0 mt-10 md:mt-14 flex flex-col-reverse gap-6 md:flex-row md:items-center md:justify-between font-kh-teka">
-          <p className="text-[11px] md:text-xs uppercase tracking-[0.2em] text-[#e8ddd0]/40">
-            © {new Date().getFullYear()} talyawy — built by Youssef Eltalyawy
-          </p>
+          <div className="flex flex-col gap-1 text-[11px] md:text-xs uppercase tracking-[0.2em] text-[#e8ddd0]/40">
+            <p>© {new Date().getFullYear()} talyawy — built by Youssef Eltalyawy</p>
+            <p className="text-[#e8ddd0]/25">Giza, Egypt</p>
+          </div>
 
           <div className="flex items-center gap-6">
             <a
