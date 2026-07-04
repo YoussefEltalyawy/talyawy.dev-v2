@@ -449,7 +449,7 @@ export default function WorkSection() {
                                 type="button"
                                 data-project-id={project.id}
                                 onClick={() => handleProjectClick(project)}
-                                className="group relative inline-flex items-center gap-2 text-left text-lg sm:text-xl md:text-2xl lg:text-2xl leading-[1.1] tracking-tight font-kh-teka font-medium text-white transition-[opacity,transform,color] duration-300 hover:opacity-100"
+                                className="group relative inline-flex items-center gap-1 text-left text-lg sm:text-xl md:text-2xl lg:text-2xl leading-[1.1] tracking-tight font-kh-teka font-medium text-white transition-[opacity,transform,color] duration-300 hover:opacity-100"
                                 style={{
                                     opacity: isSelected ? 1 : 0.55,
                                 }}
@@ -469,7 +469,7 @@ export default function WorkSection() {
                                     aria-hidden="true"
                                     viewBox="0 0 24 24"
                                     fill="none"
-                                    className={`relative z-10 shrink-0 origin-center transition-all duration-500 ease-out group-hover:translate-x-[2px] group-hover:-translate-y-[2px] ${
+                                    className={`relative z-10 block shrink-0 origin-center transition-all duration-500 ease-out group-hover:translate-x-[2px] group-hover:-translate-y-[2px] ${
                                         isSelected
                                             ? "opacity-90 scale-100"
                                             : "opacity-0 scale-50"

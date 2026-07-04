@@ -76,7 +76,7 @@ export default function Footer() {
         <div className="footer-wordmark opacity-0 flex items-center justify-center">
           <AsciiWordmark
             text="talyawy"
-            className="w-full h-[9rem] sm:h-[11rem] md:h-[15rem] lg:h-[17rem]"
+            className="w-full h-[10rem] sm:h-[12rem] md:h-[16rem] lg:h-[18rem]"
           />
         </div>
 

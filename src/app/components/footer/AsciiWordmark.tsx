@@ -19,10 +19,10 @@ const RAMP_TIERS: string[][] = [
   ["!", "(", ")"],
   ["#", "%", "&", "@"],
 ];
-const CURSOR_RADIUS = 170; // px, influence radius around the control point
-const MAX_DISPLACEMENT = 8; // px, how far cells push away from the control point
+const CURSOR_RADIUS = 65; // px, influence radius around the control point — kept small and local, not a big sweeping circle
+const MAX_DISPLACEMENT = 3; // px, subtle nudge only
 const CHAR_CYCLE_SPEED = 3.2; // higher = glyphs flicker through their tier faster
-const MOUSE_CHASE = 0.22; // higher = the glow point catches up to its target faster
+const MOUSE_CHASE = 0.22; // higher = the control point catches up to its target faster
 const IDLE_COLOR = "#e8ddd0"; // cream — matches contact/footer text color
 const HOT_COLOR = "#8adaaa"; // mint — matches the contact dither accent
 // ASCII glyphs are drawn in a plain monospace face, not the italic serif
@@ -111,7 +111,7 @@ export default function AsciiWordmark({
       canvas.style.height = `${height}px`;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      fontSizePx = Math.min(Math.max(width * 0.16, 56), 260);
+      fontSizePx = Math.min(Math.max(width * 0.2, 68), 280);
       // Finer grid than a first pass would suggest — thin italic strokes
       // need enough resolution that a stroke can't fit *between* two
       // sample cells. Bold weight (synthesized by canvas from the 400
@@ -226,12 +226,12 @@ export default function AsciiWordmark({
       elapsed += dt;
 
       // When there's no active pointer (mouse left, or touch device that
-      // never fires mousemove at all) a slow figure-eight sweep takes
-      // over as the "control point" instead. Same code path drives both,
-      // so mobile gets the same reactive-glow motion desktop hover does.
-      const roamX = width / 2 + Math.sin(elapsed * 0.55) * width * 0.32;
-      const roamY =
-        height / 2 + Math.sin(elapsed * 0.37 + 1.3) * height * 0.3;
+      // never fires mousemove at all) a slow, small drift takes over as
+      // the "control point" instead — kept subtle and contained, not a
+      // wide sweep, so it reads as gentle life rather than something
+      // visibly circling the wordmark.
+      const roamX = width / 2 + Math.sin(elapsed * 0.5) * width * 0.14;
+      const roamY = height / 2 + Math.sin(elapsed * 0.34 + 1.3) * height * 0.14;
 
       const targetX = mouseRef.current.active ? mouseRef.current.x : roamX;
       const targetY = mouseRef.current.active ? mouseRef.current.y : roamY;
@@ -244,25 +244,6 @@ export default function AsciiWordmark({
       const my = smoothPointRef.current.y;
 
       ctx.clearRect(0, 0, width, height);
-
-      // Single soft radial-gradient glow under the control point, instead
-      // of per-glyph shadowBlur. shadowBlur applied per fillText() call
-      // across hundreds of cells is a well-known Canvas2D performance
-      // cliff — it was the cause of the animation appearing to "freeze"
-      // whenever the cursor sat over a dense cluster of glyphs. One
-      // gradient fill per frame gets the same glow read for a fraction
-      // of the cost.
-      const glowRadius = CURSOR_RADIUS * 1.4;
-      const gradient = ctx.createRadialGradient(mx, my, 0, mx, my, glowRadius);
-      gradient.addColorStop(0, "rgba(138, 218, 170, 0.16)");
-      gradient.addColorStop(1, "rgba(138, 218, 170, 0)");
-      ctx.fillStyle = gradient;
-      ctx.fillRect(
-        Math.max(0, mx - glowRadius),
-        Math.max(0, my - glowRadius),
-        glowRadius * 2,
-        glowRadius * 2
-      );
 
       ctx.font = `${Math.round(cellSize * 1.35)}px ${GLYPH_FONT_STACK}`;
       ctx.textAlign = "center";
@@ -283,13 +264,15 @@ export default function AsciiWordmark({
         // Base density comes from this cell's actual ink coverage — the
         // letterform is reconstructed from real per-cell "blackness"
         // rather than one flat character everywhere. Proximity to the
-        // control point pushes it further up the ramp on top of that.
+        // control point nudges it slightly further up the ramp on top
+        // of that, but only a little — this used to dominate and read
+        // as a strong, distracting orb sweeping over the text.
         const tierIndex = Math.min(
           RAMP_TIERS.length - 1,
           Math.round(
             cell.coverage * (RAMP_TIERS.length - 1) +
               idleFlicker * 0.4 +
-              t * 2.2
+              t * 0.8
           )
         );
         const options = RAMP_TIERS[tierIndex];
@@ -311,7 +294,7 @@ export default function AsciiWordmark({
           drawY += ny * t * MAX_DISPLACEMENT;
         }
 
-        const alpha = 0.55 + cell.coverage * 0.25 + idleFlicker * 0.1 + t * 0.3;
+        const alpha = 0.55 + cell.coverage * 0.25 + idleFlicker * 0.1 + t * 0.12;
         ctx.globalAlpha = Math.min(alpha, 1);
         ctx.fillStyle = t > 0.05 ? HOT_COLOR : IDLE_COLOR;
         ctx.fillText(char, drawX, drawY);
@@ -342,7 +325,7 @@ export default function AsciiWordmark({
         className={`flex items-center justify-center ${className}`}
       >
         <span
-          className="font-editorial italic text-[clamp(2.75rem,15vw,10rem)] leading-none text-[#e8ddd0]/70"
+          className="font-editorial italic text-[clamp(3.25rem,17vw,11rem)] leading-none text-[#e8ddd0]/70"
           style={
             !reducedMotion
               ? { animation: "atm-breathe 9s ease-in-out infinite" }
