@@ -232,8 +232,29 @@ export default function AsciiWordmark({
     );
     io.observe(wrapper);
 
+    let rafId = 0;
+    let elapsed = 0;
+    let last = performance.now();
+    let wasHidden = false;
+
     const handleVisibility = () => {
-      if (document.hidden) isVisibleRef.current = false;
+      if (document.hidden) {
+        isVisibleRef.current = false;
+      } else {
+        // Page is visible again — re-check intersection (the IO callback
+        // doesn't fire from a tab switch on its own) and reset the frame
+        // clock so the next dt isn't a huge jump from the time we were
+        // backgrounded. Also drop any stale cursor position so the
+        // wordmark doesn't briefly snap to where the mouse *used to* be.
+        const rect = wrapper.getBoundingClientRect();
+        isVisibleRef.current =
+          rect.bottom > 0 &&
+          rect.right > 0 &&
+          rect.top < window.innerHeight &&
+          rect.left < window.innerWidth;
+        last = performance.now();
+        mouseRef.current.active = false;
+      }
     };
     document.addEventListener("visibilitychange", handleVisibility);
 
@@ -249,15 +270,23 @@ export default function AsciiWordmark({
     window.addEventListener("mousemove", handleMove, { passive: true });
     wrapper.addEventListener("mouseleave", handleLeave);
 
-    let rafId = 0;
-    let elapsed = 0;
-    let last = performance.now();
-
     const frame = (now: number) => {
       rafId = requestAnimationFrame(frame);
       const dt = Math.min((now - last) / 1000, 0.05);
       last = now;
-      if (!isVisibleRef.current) return;
+      if (!isVisibleRef.current) {
+        wasHidden = true;
+        return;
+      }
+      // Coming back from a hidden tab — `last` was already reset by
+      // handleVisibility, but the very first frame after that can still
+      // produce a stale dt if the rAF clock and the visibility event
+      // arrived out of order. Skipping the elapsed bump for one frame
+      // avoids a single-frame jump in the flicker phase / cycle index.
+      if (wasHidden) {
+        wasHidden = false;
+        return;
+      }
       elapsed += dt;
 
       // When there's no active pointer (mouse left, or touch device that

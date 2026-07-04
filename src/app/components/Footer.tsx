@@ -82,8 +82,7 @@ export default function Footer() {
 
         <div className="footer-row opacity-0 mt-10 md:mt-14 flex flex-col-reverse gap-6 md:flex-row md:items-center md:justify-between font-kh-teka">
           <div className="flex flex-col gap-1 text-[11px] md:text-xs uppercase tracking-[0.2em] text-[#e8ddd0]/40">
-            <p>© {new Date().getFullYear()} talyawy — built by Youssef Eltalyawy</p>
-            <p className="text-[#e8ddd0]/25">Giza, Egypt</p>
+            <p>© {new Date().getFullYear()} talyawy — Giza, Egypt</p>
           </div>
 
           <div className="flex items-center gap-6">
