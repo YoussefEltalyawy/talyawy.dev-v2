@@ -19,8 +19,8 @@ const RAMP_TIERS: string[][] = [
   ["!", "(", ")"],
   ["#", "%", "&", "@"],
 ];
-const CURSOR_RADIUS = 65; // px, influence radius around the control point — kept small and local, not a big sweeping circle
-const MAX_DISPLACEMENT = 3; // px, subtle nudge only
+const CURSOR_RADIUS = 170; // px, influence radius around the control point
+const MAX_DISPLACEMENT = 6; // px, nudge amount
 const CHAR_CYCLE_SPEED = 3.2; // higher = glyphs flicker through their tier faster
 const MOUSE_CHASE = 0.22; // higher = the control point catches up to its target faster
 const IDLE_COLOR = "#e8ddd0"; // cream — matches contact/footer text color
@@ -52,6 +52,8 @@ export default function AsciiWordmark({
   const tier = useDeviceTier();
   const [reducedMotion, setReducedMotion] = useState(false);
   const [mounted, setMounted] = useState(false);
+  const [isMobile, setIsMobile] = useState(false);
+  const [hasCursor, setHasCursor] = useState(false);
   const mouseRef = useRef({ x: 0, y: 0, active: false });
   const smoothPointRef = useRef({ x: -9999, y: -9999 });
   const isVisibleRef = useRef(false);
@@ -62,7 +64,19 @@ export default function AsciiWordmark({
     setReducedMotion(mq.matches);
     const handler = (e: MediaQueryListEvent) => setReducedMotion(e.matches);
     mq.addEventListener("change", handler);
-    return () => mq.removeEventListener("change", handler);
+    
+    // Check for mobile devices and cursor support
+    const mobileMq = window.matchMedia("(max-width: 768px)");
+    setIsMobile(mobileMq.matches);
+    const mobileHandler = (e: MediaQueryListEvent) => setIsMobile(e.matches);
+    mobileMq.addEventListener("change", mobileHandler);
+    
+    setHasCursor("ontouchstart" in window ? false : true);
+    
+    return () => {
+      mq.removeEventListener("change", handler);
+      mobileMq.removeEventListener("change", mobileHandler);
+    };
   }, []);
 
   const isHighTier = tier === "high";
@@ -84,6 +98,10 @@ export default function AsciiWordmark({
     let cellSize = 16;
     let fontFamily = "serif";
     let fontSizePx = 96;
+    
+    // Mobile-specific settings
+    const localIsMobile = isMobile;
+    const localHasCursor = hasCursor;
 
     // Reads the real generated font-family name off the CSS variable that
     // next/font/local sets on <html>, so canvas text uses the same
@@ -111,13 +129,24 @@ export default function AsciiWordmark({
       canvas.style.height = `${height}px`;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      fontSizePx = Math.min(Math.max(width * 0.2, 68), 280);
+      // Larger font on mobile so the wordmark is easier to read at a glance,
+      // and slightly tighter upper bound on desktop so the mask never
+      // overshoots the wrapper on huge viewports.
+      const fontScale = localIsMobile ? 0.24 : 0.22;
+      const maxFont = localIsMobile ? 320 : 280;
+      fontSizePx = Math.min(Math.max(width * fontScale, 88), maxFont);
       // Finer grid than a first pass would suggest — thin italic strokes
       // need enough resolution that a stroke can't fit *between* two
       // sample cells. Bold weight (synthesized by canvas from the 400
       // weight OTF, since only the mask sampling reads this — not what's
       // actually drawn) also fattens strokes so they're easier to hit.
       cellSize = Math.max(6, Math.round(fontSizePx * 0.06));
+      
+      // Letter spacing: render the text with extra spacing in the mask
+      // so each cell has more room around it — this widens the
+      // letterforms slightly and makes them read as discrete characters
+      // rather than a continuous stroke pattern.
+      const letterSpacing = localIsMobile ? fontSizePx * 0.04 : fontSizePx * 0.03;
 
       const off = document.createElement("canvas");
       off.width = Math.round(width * dpr);
@@ -129,6 +158,12 @@ export default function AsciiWordmark({
       octx.font = `italic 700 ${fontSizePx}px ${fontFamily}`;
       octx.textAlign = "center";
       octx.textBaseline = "middle";
+      // Slight extra spacing between letters in the mask — makes each
+      // character read as a discrete shape rather than a continuous
+      // run of glyphs, which the ASCII cells then sample more clearly.
+      if ("letterSpacing" in octx) {
+        (octx as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = `${letterSpacing}px`;
+      }
       octx.fillText(text, width / 2, height / 2);
 
       const imageData = octx.getImageData(0, 0, off.width, off.height);
@@ -253,11 +288,16 @@ export default function AsciiWordmark({
         const dx = cell.x - mx;
         const dy = cell.y - my;
         const dist = Math.sqrt(dx * dx + dy * dy);
-        const t = Math.max(0, 1 - dist / CURSOR_RADIUS);
+        // Cursor settings only kick in on devices that actually have a
+        // pointer — touch devices and phones stay in a calm, readable
+        // idle state where the wordmark just gently flickers.
+        const effectiveRadius = localHasCursor && !localIsMobile ? CURSOR_RADIUS : 0;
+        const t = Math.max(0, 1 - dist / effectiveRadius);
 
         // Idle flicker keeps every cell gently alive even far from the
-        // control point — this runs regardless of hover state, so the
-        // wordmark never looks static.
+        // control point — runs on every device, just with a calmer
+        // amplitude on touch where the cursor effect isn't present to
+        // add the second source of motion.
         const idleFlicker =
           Math.sin(elapsed * 2.4 + cell.flickerPhase) * 0.5 + 0.5;
 
@@ -279,9 +319,11 @@ export default function AsciiWordmark({
         // Cycle through this tier's character options over time — this
         // is what produces the symbol variety (math/punctuation glyphs
         // constantly rotating) instead of the same one or two characters
-        // dominating the whole wordmark.
+        // dominating the whole wordmark. Slightly slower on mobile so
+        // the underlying letterform stays easy to recognise.
+        const cycleSpeed = localIsMobile ? CHAR_CYCLE_SPEED * 0.55 : CHAR_CYCLE_SPEED;
         const variantIndex =
-          Math.floor(elapsed * CHAR_CYCLE_SPEED + cell.variantSeed * 12) %
+          Math.floor(elapsed * cycleSpeed + cell.variantSeed * 12) %
           options.length;
         const char = options[variantIndex];
 
@@ -296,7 +338,9 @@ export default function AsciiWordmark({
 
         const alpha = 0.55 + cell.coverage * 0.25 + idleFlicker * 0.1 + t * 0.12;
         ctx.globalAlpha = Math.min(alpha, 1);
-        ctx.fillStyle = t > 0.05 ? HOT_COLOR : IDLE_COLOR;
+        // No green orbit on mobile — keep the wordmark in its idle cream
+        // colour so the cursor effect stays a desktop/laptop luxury.
+        ctx.fillStyle = !localIsMobile && t > 0.05 ? HOT_COLOR : IDLE_COLOR;
         ctx.fillText(char, drawX, drawY);
       }
 
@@ -313,7 +357,7 @@ export default function AsciiWordmark({
       window.removeEventListener("mousemove", handleMove);
       wrapper.removeEventListener("mouseleave", handleLeave);
     };
-  }, [mounted, isHighTier, text]);
+  }, [mounted, isHighTier, text, isMobile, hasCursor]);
 
   // Weak devices skip canvas entirely — cheap static wordmark, styled to
   // still feel like part of the same brand system (reuses the atm-breathe
