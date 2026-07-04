@@ -10,12 +10,14 @@ type Props = {
   text?: string;
   safeAreaPixels?: number;
   onMaterialReady?: (material: THREE.Material) => void;
+  isLowTier?: boolean;
 };
 
 export default function LiquidGlassText({
   text = "talyawy",
   safeAreaPixels = 0,
   onMaterialReady,
+  isLowTier = false,
 }: Props) {
   const viewport = useThree((state) => state.viewport);
   const size = useThree((state) => state.size);
@@ -75,12 +77,12 @@ export default function LiquidGlassText({
         ref={(mat: any) => {
           if (mat && onMaterialReady) onMaterialReady(mat);
         }}
-        clippingPlanes={[clipPlane]}
+        clippingPlanes={isLowTier ? [] : [clipPlane]}
         color="#c8d8d8"
         metalness={0}
-        roughness={1} /* Start fully rough/blurred for the animation */
+        roughness={isLowTier ? 0.5 : 1} /* Start fully rough/blurred for the animation if not low tier */
         transparent={true}
-        opacity={0} /* Start invisible */
+        opacity={isLowTier ? 1 : 0} /* Start invisible if not low tier */
         ior={1.8}
         thickness={0.55}
         reflectivity={0.45}
@@ -94,8 +96,8 @@ export default function LiquidGlassText({
         distortion={0.06}
         distortionScale={0.18}
         temporalDistortion={0.04}
-        samples={2}
-        resolution={256}
+        samples={isLowTier ? 1 : 2}
+        resolution={isLowTier ? 128 : 256}
       />
     </Text3D>
   );

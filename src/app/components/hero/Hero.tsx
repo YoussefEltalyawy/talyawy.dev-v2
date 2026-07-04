@@ -110,53 +110,88 @@ export default function Hero() {
     timelineRef.current = tl;
 
     // Step 1: Header Section
-    tl.to(".anim-header", { opacity: 1, filter: "blur(0px)", duration: 1.2 });
-    tl.fromTo(".anim-header-item", { y: "-100%" }, { y: "0%", duration: 1.2 }, "<");
+    if (isLowTier) {
+      tl.to(".anim-header", { opacity: 1, duration: 0.8 });
+      tl.fromTo(".anim-header-item", { y: "-100%" }, { y: "0%", duration: 0.8 }, "<");
+    } else {
+      tl.to(".anim-header", { opacity: 1, filter: "blur(0px)", duration: 1.2 });
+      tl.fromTo(".anim-header-item", { y: "-100%" }, { y: "0%", duration: 1.2 }, "<");
+    }
 
     // Step 2: Canvas Wrapper
     if (canvasWrapperRef.current) {
-      tl.to(
-        canvasWrapperRef.current,
-        { opacity: 1, filter: "blur(0px)", duration: 1.5 },
-        "-=0.2"
-      );
+      if (isLowTier) {
+        tl.to(
+          canvasWrapperRef.current,
+          { opacity: 1, duration: 0.8 },
+          "-=0.2"
+        );
+      } else {
+        tl.to(
+          canvasWrapperRef.current,
+          { opacity: 1, filter: "blur(0px)", duration: 1.5 },
+          "-=0.2"
+        );
+      }
     }
 
     // Step 3: Wave Shader
     if (waveGroupRef.current) {
-      tl.fromTo(
-        waveGroupRef.current.position,
-        { y: -2 },
-        { y: 0, duration: 1.5 },
-        "<"
-      );
+      if (isLowTier) {
+        waveGroupRef.current.position.y = 0;
+      } else {
+        tl.fromTo(
+          waveGroupRef.current.position,
+          { y: -2 },
+          { y: 0, duration: 1.5 },
+          "<"
+        );
+      }
     }
 
     // Step 4: Hero Title Material & Position
     if (materialRef.current) {
-      tl.to(
-        materialRef.current,
-        { opacity: 1, roughness: 0.5, duration: 1.5 },
-        "-=0.5"
-      );
+      if (isLowTier) {
+        materialRef.current.opacity = 1;
+        // @ts-ignore
+        materialRef.current.roughness = 0.5;
+      } else {
+        tl.to(
+          materialRef.current,
+          { opacity: 1, roughness: 0.5, duration: 1.5 },
+          "-=0.5"
+        );
+      }
     }
 
     if (textGroupRef.current) {
-      tl.fromTo(
-        textGroupRef.current.position,
-        { y: -1 },
-        { y: 0, duration: 1.5 },
-        "<"
-      );
+      if (isLowTier) {
+        textGroupRef.current.position.y = 0;
+      } else {
+        tl.fromTo(
+          textGroupRef.current.position,
+          { y: -1 },
+          { y: 0, duration: 1.5 },
+          "<"
+        );
+      }
     }
 
     // Step 5: Sub Hero Text
-    tl.to(
-      ".anim-subtext-word",
-      { opacity: 1, filter: "blur(0px)", duration: 1, stagger: 0.15 },
-      "-=0.5"
-    );
-  }, []);
+    if (isLowTier) {
+      tl.to(
+        ".anim-subtext-word",
+        { opacity: 1, duration: 0.8 },
+        "-=0.5"
+      );
+    } else {
+      tl.to(
+        ".anim-subtext-word",
+        { opacity: 1, filter: "blur(0px)", duration: 1, stagger: 0.15 },
+        "-=0.5"
+      );
+    }
+  }, [isLowTier]);
 
   const tryStartAnimation = useCallback(() => {
     // Guard: only fire once, and only when every piece is ready
@@ -257,7 +292,7 @@ export default function Hero() {
           <span
             key={index}
             className="anim-subtext-word opacity-0 text-white font-kh-teka font-medium text-xl md:text-[22px] leading-snug md:leading-normal"
-            style={{ filter: "blur(10px)", willChange: "filter, opacity" }}
+            style={!isLowTier ? { filter: "blur(10px)", willChange: "filter, opacity" } : { willChange: "opacity" }}
           >
             {word}
             {word === "internet" && (
@@ -270,7 +305,7 @@ export default function Hero() {
       <div
         ref={canvasWrapperRef}
         className="absolute inset-0 opacity-0"
-        style={{ filter: "blur(20px)", willChange: "filter, opacity" }}
+        style={!isLowTier ? { filter: "blur(20px)", willChange: "filter, opacity" } : { willChange: "opacity" }}
       >
         <Canvas
           style={{ pointerEvents: "none" }}
@@ -343,6 +378,7 @@ export default function Hero() {
                 text="talyawy"
                 safeAreaPixels={safeAreaBottom}
                 onMaterialReady={handleMaterialReady}
+                isLowTier={isLowTier}
               />
             </group>
           </Suspense>
