@@ -1,9 +1,9 @@
 "use client";
 
-import { Canvas } from "@react-three/fiber";
+import { Canvas, useThree } from "@react-three/fiber";
 import { Suspense, useState, useEffect, useRef, useCallback } from "react";
 import { ShaderGradient } from "@shadergradient/react";
-import Image from "next/image";
+import { useTexture } from "@react-three/drei";
 import LiquidGlassText from "./HeroText";
 import { ensureShaderGradientCompat } from "./shadergradient-compat";
 import { useDeviceTier } from "@/app/hooks/useDeviceTier";
@@ -13,6 +13,46 @@ import gsap from "gsap";
 
 
 ensureShaderGradientCompat();
+
+// Low-tier stand-in for the animated ShaderGradient wave. The glass text's
+// MeshTransmissionMaterial renders by sampling whatever is behind it in the
+// scene — with nothing there (e.g. an <img> sitting outside the canvas) it
+// has nothing to refract and comes out invisible. This gives it the same
+// static wave artwork as a real, in-scene textured plane so the FBO capture
+// has something to show through, without ever running the expensive
+// per-pixel water shader that was crashing weak GPUs.
+function StaticWaveBackdrop() {
+  const texture = useTexture("/hero-wave-fallback.png");
+  const viewport = useThree((state) => state.viewport);
+
+  useEffect(() => {
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.needsUpdate = true;
+  }, [texture]);
+
+  // Cover-fit the plane to the viewport, like CSS object-fit: cover, using
+  // the fallback PNG's real aspect ratio (1280x720) instead of stretching it.
+  // Divided by 2.5 to cancel out the parent wave-group's scale={[2.5,2.5,2.5]}
+  // (shared with the ShaderGradient branch) so this ends up viewport-sized
+  // rather than 2.5x too large.
+  const imageAspect = 1280 / 720;
+  const screenAspect = viewport.width / viewport.height;
+  const GROUP_SCALE = 2.5;
+  const [planeWidth, planeHeight] =
+    screenAspect > imageAspect
+      ? [viewport.width, viewport.width / imageAspect]
+      : [viewport.height * imageAspect, viewport.height];
+
+  return (
+    <mesh
+      position={[0, 0, -1.5 / GROUP_SCALE]}
+      scale={[planeWidth / GROUP_SCALE, planeHeight / GROUP_SCALE, 1]}
+    >
+      <planeGeometry args={[1, 1]} />
+      <meshBasicMaterial map={texture} toneMapped={false} />
+    </mesh>
+  );
+}
 
 export default function Hero() {
   const canvasWrapperRef = useRef<HTMLDivElement>(null);
@@ -132,17 +172,6 @@ export default function Hero() {
     forceStartAnimation();
   }, [forceStartAnimation]);
 
-  // Low-tier devices never mount the R3F canvas, so waveGroupRef/textGroupRef/
-  // materialRef never resolve and tryStartAnimation's early-fire path never
-  // fires — without this it'd sit on the 5s safety timeout instead. Fire the
-  // reveal as soon as the tier is known so the fallback image/header/subtext
-  // animate in right away, same as the capable-device path.
-  useEffect(() => {
-    if (isLowTier) {
-      forceStartAnimation();
-    }
-  }, [isLowTier, forceStartAnimation]);
-
   // Safety-net: poll every 500ms in case a ref callback was missed.
   // Force start after 5 seconds to ensure the site never gets stuck on a black screen.
   useEffect(() => {
@@ -243,15 +272,6 @@ export default function Hero() {
         className="absolute inset-0 opacity-0"
         style={{ filter: "blur(20px)", willChange: "filter, opacity" }}
       >
-        {isLowTier ? (
-          <Image
-            src="/hero-wave-fallback.png"
-            alt=""
-            fill
-            priority
-            className="object-cover"
-          />
-        ) : (
         <Canvas
           style={{ pointerEvents: "none" }}
           dpr={[1, 2]}
@@ -277,39 +297,43 @@ export default function Hero() {
 
           <Suspense fallback={null}>
             <group ref={waveGroupRefCallback} scale={[2.5, 2.5, 2.5]}>
-              <ShaderGradient
-                control="props"
-                animate="on"
-                brightness={0.4}
-                cAzimuthAngle={180}
-                cDistance={3.8}
-                cPolarAngle={80}
-                cameraZoom={1}
-                color1="#13906f"
-                color2="#487548"
-                color3="#000000"
-                envPreset="city"
-                // @ts-ignore
-                fov={40}
-                grain="on"
-                lightType="3d"
-                pixelDensity={1}
-                positionX={0}
-                positionY={isMobile ? -5.2 : -4.6}
-                positionZ={0}
-                reflection={0.1}
-                rotationX={50}
-                rotationY={0}
-                rotationZ={0}
-                type="waterPlane"
-                uAmplitude={0}
-                uDensity={1.5}
-                uFrequency={0}
-                uSpeed={0.3}
-                uStrength={1}
-                uTime={8}
-                wireframe={false}
-              />
+              {isLowTier ? (
+                <StaticWaveBackdrop />
+              ) : (
+                <ShaderGradient
+                  control="props"
+                  animate="on"
+                  brightness={0.4}
+                  cAzimuthAngle={180}
+                  cDistance={3.8}
+                  cPolarAngle={80}
+                  cameraZoom={1}
+                  color1="#13906f"
+                  color2="#487548"
+                  color3="#000000"
+                  envPreset="city"
+                  // @ts-ignore
+                  fov={40}
+                  grain="on"
+                  lightType="3d"
+                  pixelDensity={1}
+                  positionX={0}
+                  positionY={isMobile ? -5.2 : -4.6}
+                  positionZ={0}
+                  reflection={0.1}
+                  rotationX={50}
+                  rotationY={0}
+                  rotationZ={0}
+                  type="waterPlane"
+                  uAmplitude={0}
+                  uDensity={1.5}
+                  uFrequency={0}
+                  uSpeed={0.3}
+                  uStrength={1}
+                  uTime={8}
+                  wireframe={false}
+                />
+              )}
             </group>
           </Suspense>
 
@@ -327,9 +351,7 @@ export default function Hero() {
           <directionalLight position={[5, 5, 5]} intensity={0.35} />
           <directionalLight position={[-3, 2, -4]} intensity={0.15} />
         </Canvas>
-        )}
       </div>
     </div>
   );
 }
-
