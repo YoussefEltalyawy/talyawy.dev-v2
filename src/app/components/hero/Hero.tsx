@@ -3,8 +3,10 @@
 import { Canvas } from "@react-three/fiber";
 import { Suspense, useState, useEffect, useRef, useCallback } from "react";
 import { ShaderGradient } from "@shadergradient/react";
+import Image from "next/image";
 import LiquidGlassText from "./HeroText";
 import { ensureShaderGradientCompat } from "./shadergradient-compat";
+import { useDeviceTier } from "@/app/hooks/useDeviceTier";
 
 import * as THREE from "three";
 import gsap from "gsap";
@@ -18,6 +20,13 @@ export default function Hero() {
   const textGroupRef = useRef<THREE.Group | null>(null);
   const [isMobile, setIsMobile] = useState(false);
   const [safeAreaBottom, setSafeAreaBottom] = useState(0);
+
+  // Hardware-based tier (RAM, cores, WebGL max texture size, GPU renderer
+  // string) — NOT a screen-size/mobile check. An iPhone 13 stays on the
+  // full shader; a weak-GPU Android tablet drops to the static fallback
+  // image, even though both are "mobile" form factors.
+  const tier = useDeviceTier();
+  const isLowTier = tier === "low";
 
   // --- Robust readiness tracking via refs ---
   // Each prerequisite sets its ref and calls tryStartAnimation().
@@ -123,6 +132,17 @@ export default function Hero() {
     forceStartAnimation();
   }, [forceStartAnimation]);
 
+  // Low-tier devices never mount the R3F canvas, so waveGroupRef/textGroupRef/
+  // materialRef never resolve and tryStartAnimation's early-fire path never
+  // fires — without this it'd sit on the 5s safety timeout instead. Fire the
+  // reveal as soon as the tier is known so the fallback image/header/subtext
+  // animate in right away, same as the capable-device path.
+  useEffect(() => {
+    if (isLowTier) {
+      forceStartAnimation();
+    }
+  }, [isLowTier, forceStartAnimation]);
+
   // Safety-net: poll every 500ms in case a ref callback was missed.
   // Force start after 5 seconds to ensure the site never gets stuck on a black screen.
   useEffect(() => {
@@ -223,6 +243,15 @@ export default function Hero() {
         className="absolute inset-0 opacity-0"
         style={{ filter: "blur(20px)", willChange: "filter, opacity" }}
       >
+        {isLowTier ? (
+          <Image
+            src="/hero-wave-fallback.png"
+            alt=""
+            fill
+            priority
+            className="object-cover"
+          />
+        ) : (
         <Canvas
           style={{ pointerEvents: "none" }}
           dpr={[1, 2]}
@@ -298,6 +327,7 @@ export default function Hero() {
           <directionalLight position={[5, 5, 5]} intensity={0.35} />
           <directionalLight position={[-3, 2, -4]} intensity={0.15} />
         </Canvas>
+        )}
       </div>
     </div>
   );

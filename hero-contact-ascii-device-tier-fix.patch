@@ -1,0 +1,157 @@
+diff --git a/src/app/components/contact/DitherHandCanvas.tsx b/src/app/components/contact/DitherHandCanvas.tsx
+index cde5cfd..4189f7e 100644
+--- a/src/app/components/contact/DitherHandCanvas.tsx
++++ b/src/app/components/contact/DitherHandCanvas.tsx
+@@ -120,17 +120,22 @@ export default function DitherHandCanvas({
+   const isVisibleRef = useRef(false);
+   const [reducedMotion, setReducedMotion] = useState(false);
+   
++  // Shader is a "cursor device" luxury (desktop/laptop with a real mouse).
++  // Anything without a fine pointer + hover support — phones, tablets
++  // (including large tablets that report a desktop-like viewport width) —
++  // always gets the lightweight video instead, since the shader is what
++  // fails/crashes on those GPUs. This is a hardware/input capability check,
++  // not a screen-size check, so it doesn't misfire on big tablets.
+   const [isMobileOrTablet, setIsMobileOrTablet] = useState(false);
+   const [mounted, setMounted] = useState(false);
+ 
+   useEffect(() => {
+     setMounted(true);
+-    const checkSize = () => {
+-      setIsMobileOrTablet(window.innerWidth < 1024);
+-    };
+-    checkSize();
+-    window.addEventListener("resize", checkSize);
+-    return () => window.removeEventListener("resize", checkSize);
++    const mq = window.matchMedia("(hover: hover) and (pointer: fine)");
++    const update = () => setIsMobileOrTablet(!mq.matches);
++    update();
++    mq.addEventListener("change", update);
++    return () => mq.removeEventListener("change", update);
+   }, []);
+ 
+   useEffect(() => {
+diff --git a/src/app/components/footer/AsciiWordmark.tsx b/src/app/components/footer/AsciiWordmark.tsx
+index 2049b06..dd098f9 100644
+--- a/src/app/components/footer/AsciiWordmark.tsx
++++ b/src/app/components/footer/AsciiWordmark.tsx
+@@ -1,7 +1,6 @@
+ "use client";
+ 
+ import { useEffect, useRef, useState } from "react";
+-import { useDeviceTier } from "@/app/hooks/useDeviceTier";
+ 
+ // Density tiers, light → dense. Each tier holds a few characters of
+ // similar visual weight, and the render loop cycles through them over
+@@ -49,7 +48,6 @@ export default function AsciiWordmark({
+ }) {
+   const wrapperRef = useRef<HTMLDivElement>(null);
+   const canvasRef = useRef<HTMLCanvasElement>(null);
+-  const tier = useDeviceTier();
+   const [reducedMotion, setReducedMotion] = useState(false);
+   const [mounted, setMounted] = useState(false);
+   const [isMobile, setIsMobile] = useState(false);
+@@ -79,10 +77,8 @@ export default function AsciiWordmark({
+     };
+   }, []);
+ 
+-  const isHighTier = tier === "high";
+-
+   useEffect(() => {
+-    if (!mounted || !isHighTier) return;
++    if (!mounted) return;
+ 
+     const wrapper = wrapperRef.current;
+     const canvas = canvasRef.current;
+@@ -386,12 +382,14 @@ export default function AsciiWordmark({
+       window.removeEventListener("mousemove", handleMove);
+       wrapper.removeEventListener("mouseleave", handleLeave);
+     };
+-  }, [mounted, isHighTier, text, isMobile, hasCursor]);
+-
+-  // Weak devices skip canvas entirely — cheap static wordmark, styled to
+-  // still feel like part of the same brand system (reuses the atm-breathe
+-  // keyframe already defined for Atmosphere's own weak-tier fallback).
+-  if (!mounted || !isHighTier) {
++  }, [mounted, text, isMobile, hasCursor]);
++
++  // Only skip the canvas before mount (SSR / first paint) — the ASCII
++  // effect itself is plain Canvas2D text rendering, not WebGL, so it isn't
++  // gated by GPU tier. It runs the same on a weak-GPU tablet as it does
++  // on a desktop; only the shader-based sections (hero, contact) need the
++  // GPU-based low-tier fallback.
++  if (!mounted) {
+     return (
+       <div
+         ref={wrapperRef}
+diff --git a/src/app/components/hero/Hero.tsx b/src/app/components/hero/Hero.tsx
+index 1783ecb..a3e21b7 100644
+--- a/src/app/components/hero/Hero.tsx
++++ b/src/app/components/hero/Hero.tsx
+@@ -3,8 +3,10 @@
+ import { Canvas } from "@react-three/fiber";
+ import { Suspense, useState, useEffect, useRef, useCallback } from "react";
+ import { ShaderGradient } from "@shadergradient/react";
++import Image from "next/image";
+ import LiquidGlassText from "./HeroText";
+ import { ensureShaderGradientCompat } from "./shadergradient-compat";
++import { useDeviceTier } from "@/app/hooks/useDeviceTier";
+ 
+ import * as THREE from "three";
+ import gsap from "gsap";
+@@ -19,6 +21,13 @@ export default function Hero() {
+   const [isMobile, setIsMobile] = useState(false);
+   const [safeAreaBottom, setSafeAreaBottom] = useState(0);
+ 
++  // Hardware-based tier (RAM, cores, WebGL max texture size, GPU renderer
++  // string) — NOT a screen-size/mobile check. An iPhone 13 stays on the
++  // full shader; a weak-GPU Android tablet drops to the static fallback
++  // image, even though both are "mobile" form factors.
++  const tier = useDeviceTier();
++  const isLowTier = tier === "low";
++
+   // --- Robust readiness tracking via refs ---
+   // Each prerequisite sets its ref and calls tryStartAnimation().
+   // The animation fires exactly once when ALL conditions are met,
+@@ -123,6 +132,17 @@ export default function Hero() {
+     forceStartAnimation();
+   }, [forceStartAnimation]);
+ 
++  // Low-tier devices never mount the R3F canvas, so waveGroupRef/textGroupRef/
++  // materialRef never resolve and tryStartAnimation's early-fire path never
++  // fires — without this it'd sit on the 5s safety timeout instead. Fire the
++  // reveal as soon as the tier is known so the fallback image/header/subtext
++  // animate in right away, same as the capable-device path.
++  useEffect(() => {
++    if (isLowTier) {
++      forceStartAnimation();
++    }
++  }, [isLowTier, forceStartAnimation]);
++
+   // Safety-net: poll every 500ms in case a ref callback was missed.
+   // Force start after 5 seconds to ensure the site never gets stuck on a black screen.
+   useEffect(() => {
+@@ -223,6 +243,15 @@ export default function Hero() {
+         className="absolute inset-0 opacity-0"
+         style={{ filter: "blur(20px)", willChange: "filter, opacity" }}
+       >
++        {isLowTier ? (
++          <Image
++            src="/hero-wave-fallback.png"
++            alt=""
++            fill
++            priority
++            className="object-cover"
++          />
++        ) : (
+         <Canvas
+           style={{ pointerEvents: "none" }}
+           dpr={[1, 2]}
+@@ -298,6 +327,7 @@ export default function Hero() {
+           <directionalLight position={[5, 5, 5]} intensity={0.35} />
+           <directionalLight position={[-3, 2, -4]} intensity={0.15} />
+         </Canvas>
++        )}
+       </div>
+     </div>
+   );

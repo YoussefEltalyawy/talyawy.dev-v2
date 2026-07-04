@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useDeviceTier } from "@/app/hooks/useDeviceTier";
 
 // Density tiers, light → dense. Each tier holds a few characters of
 // similar visual weight, and the render loop cycles through them over
@@ -49,7 +48,6 @@ export default function AsciiWordmark({
 }) {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const tier = useDeviceTier();
   const [reducedMotion, setReducedMotion] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
@@ -79,10 +77,8 @@ export default function AsciiWordmark({
     };
   }, []);
 
-  const isHighTier = tier === "high";
-
   useEffect(() => {
-    if (!mounted || !isHighTier) return;
+    if (!mounted) return;
 
     const wrapper = wrapperRef.current;
     const canvas = canvasRef.current;
@@ -386,12 +382,14 @@ export default function AsciiWordmark({
       window.removeEventListener("mousemove", handleMove);
       wrapper.removeEventListener("mouseleave", handleLeave);
     };
-  }, [mounted, isHighTier, text, isMobile, hasCursor]);
+  }, [mounted, text, isMobile, hasCursor]);
 
-  // Weak devices skip canvas entirely — cheap static wordmark, styled to
-  // still feel like part of the same brand system (reuses the atm-breathe
-  // keyframe already defined for Atmosphere's own weak-tier fallback).
-  if (!mounted || !isHighTier) {
+  // Only skip the canvas before mount (SSR / first paint) — the ASCII
+  // effect itself is plain Canvas2D text rendering, not WebGL, so it isn't
+  // gated by GPU tier. It runs the same on a weak-GPU tablet as it does
+  // on a desktop; only the shader-based sections (hero, contact) need the
+  // GPU-based low-tier fallback.
+  if (!mounted) {
     return (
       <div
         ref={wrapperRef}

@@ -120,17 +120,22 @@ export default function DitherHandCanvas({
   const isVisibleRef = useRef(false);
   const [reducedMotion, setReducedMotion] = useState(false);
   
+  // Shader is a "cursor device" luxury (desktop/laptop with a real mouse).
+  // Anything without a fine pointer + hover support — phones, tablets
+  // (including large tablets that report a desktop-like viewport width) —
+  // always gets the lightweight video instead, since the shader is what
+  // fails/crashes on those GPUs. This is a hardware/input capability check,
+  // not a screen-size check, so it doesn't misfire on big tablets.
   const [isMobileOrTablet, setIsMobileOrTablet] = useState(false);
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
     setMounted(true);
-    const checkSize = () => {
-      setIsMobileOrTablet(window.innerWidth < 1024);
-    };
-    checkSize();
-    window.addEventListener("resize", checkSize);
-    return () => window.removeEventListener("resize", checkSize);
+    const mq = window.matchMedia("(hover: hover) and (pointer: fine)");
+    const update = () => setIsMobileOrTablet(!mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
   }, []);
 
   useEffect(() => {
