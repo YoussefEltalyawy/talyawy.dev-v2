@@ -43,10 +43,18 @@ function StaticWaveBackdrop() {
       ? [viewport.width, viewport.width / imageAspect]
       : [viewport.height * imageAspect, viewport.height];
 
+  // Scale up slightly to ensure no edges show on weird aspect ratios like tablet portrait
+  const EXTRA_SCALE = 1.15;
+  const scaledWidth = planeWidth * EXTRA_SCALE;
+  const scaledHeight = planeHeight * EXTRA_SCALE;
+
+  // Align the bottom of the plane with the bottom of the viewport so the wave is always at the bottom
+  const yPos = (scaledHeight - viewport.height) / 2;
+
   return (
     <mesh
-      position={[0, 0, -1.5 / GROUP_SCALE]}
-      scale={[planeWidth / GROUP_SCALE, planeHeight / GROUP_SCALE, 1]}
+      position={[0, yPos, -1.5 / GROUP_SCALE]}
+      scale={[scaledWidth / GROUP_SCALE, scaledHeight / GROUP_SCALE, 1]}
     >
       <planeGeometry args={[1, 1]} />
       <meshBasicMaterial map={texture} toneMapped={false} />
@@ -304,10 +312,10 @@ export default function Hero() {
           ))}
         </div>
         
-        {/* Cover-fit fallback wave image */}
+        {/* Cover-fit fallback wave image aligned to bottom */}
         <img
           src="/hero-wave-fallback.png"
-          className="absolute inset-0 w-full h-full object-cover"
+          className="absolute inset-0 w-full h-full object-cover object-bottom"
           alt=""
         />
         

@@ -21,6 +21,7 @@ export default function LiquidGlassText({
 }: Props) {
   const viewport = useThree((state) => state.viewport);
   const size = useThree((state) => state.size);
+  const invalidate = useThree((state) => state.invalidate);
 
   // Pushed the multiplier slightly up to 0.23 to squeeze out every last drop of width safely.
   const targetScale = Math.min(
@@ -69,6 +70,7 @@ export default function LiquidGlassText({
         // Native, instant centering directly on the geometry.
         // This permanently prevents any resizing glitches caused by wrapper components!
         self.geometry.center();
+        invalidate();
       }}
     >
       {text}
