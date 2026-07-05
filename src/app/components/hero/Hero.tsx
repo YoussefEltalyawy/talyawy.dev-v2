@@ -23,38 +23,42 @@ ensureShaderGradientCompat();
 // per-pixel water shader that was crashing weak GPUs.
 function StaticWaveBackdrop() {
   const texture = useTexture("/hero-wave-fallback.png");
-  const viewport = useThree((state) => state.viewport);
+  const { viewport, camera } = useThree();
 
   useEffect(() => {
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.needsUpdate = true;
   }, [texture]);
 
-  // Cover-fit the plane to the viewport, like CSS object-fit: cover, using
-  // the fallback PNG's real aspect ratio (1280x720) instead of stretching it.
-  // Divided by 2.5 to cancel out the parent wave-group's scale={[2.5,2.5,2.5]}
-  // (shared with the ShaderGradient branch) so this ends up viewport-sized
-  // rather than 2.5x too large.
-  const imageAspect = 1280 / 720;
-  const screenAspect = viewport.width / viewport.height;
+  // The group scale is [2.5, 2.5, 2.5]
   const GROUP_SCALE = 2.5;
+  const zPosLocal = -1.5 / GROUP_SCALE;
+  const worldZ = zPosLocal * GROUP_SCALE; // -1.5
+
+  // Calculate the actual viewport dimensions at the plane's Z-depth 
+  // to ensure edge-to-edge coverage despite perspective scaling
+  const cameraZ = camera.position.z;
+  const distanceRatio = (cameraZ - worldZ) / cameraZ;
+  
+  const currentVw = viewport.width * distanceRatio;
+  const currentVh = viewport.height * distanceRatio;
+
+  const imageAspect = 1280 / 720;
+  const screenAspect = currentVw / currentVh;
+
+  // Cover-fit
   const [planeWidth, planeHeight] =
     screenAspect > imageAspect
-      ? [viewport.width, viewport.width / imageAspect]
-      : [viewport.height * imageAspect, viewport.height];
+      ? [currentVw, currentVw / imageAspect]
+      : [currentVh * imageAspect, currentVh];
 
-  // Scale up slightly to ensure no edges show on weird aspect ratios like tablet portrait
-  const EXTRA_SCALE = 1.15;
-  const scaledWidth = planeWidth * EXTRA_SCALE;
-  const scaledHeight = planeHeight * EXTRA_SCALE;
-
-  // Align the bottom of the plane with the bottom of the viewport so the wave is always at the bottom
-  const yPos = (scaledHeight - viewport.height) / 2;
+  // Align the bottom of the plane with the bottom of the viewport at this depth
+  const yPosLocal = (planeHeight - currentVh) / 2 / GROUP_SCALE;
 
   return (
     <mesh
-      position={[0, yPos, -1.5 / GROUP_SCALE]}
-      scale={[scaledWidth / GROUP_SCALE, scaledHeight / GROUP_SCALE, 1]}
+      position={[0, yPosLocal, zPosLocal]}
+      scale={[planeWidth / GROUP_SCALE, planeHeight / GROUP_SCALE, 1]}
     >
       <planeGeometry args={[1, 1]} />
       <meshBasicMaterial map={texture} toneMapped={false} />
@@ -287,7 +291,7 @@ export default function Hero() {
   if (isWebGLDisabled) {
     return (
       <div
-        className="absolute inset-0 overflow-hidden bg-black"
+        className="relative w-full h-[100svh] overflow-hidden bg-black"
         style={{ pointerEvents: "none" }}
       >
         <div className="absolute top-[22vh] md:top-[25vh] right-6 md:right-8 z-10 max-w-sm md:max-w-xl text-right select-none flex flex-wrap justify-end gap-x-1.5 md:gap-x-2">
@@ -331,7 +335,7 @@ export default function Hero() {
 
   return (
     <div
-      className="relative w-full h-screen overflow-hidden bg-black"
+      className="relative w-full h-[100svh] overflow-hidden bg-black"
       style={{ pointerEvents: "none" }}
     >
       {/* Absolute overlay for the description text */}

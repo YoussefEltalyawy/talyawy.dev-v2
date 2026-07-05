@@ -1,0 +1,144 @@
+diff --git a/src/app/components/hero/Hero.tsx b/src/app/components/hero/Hero.tsx
+index 26908c0..5da0e01 100644
+--- a/src/app/components/hero/Hero.tsx
++++ b/src/app/components/hero/Hero.tsx
+@@ -23,6 +23,7 @@ ensureShaderGradientCompat();
+ // per-pixel water shader that was crashing weak GPUs.
+ function StaticWaveBackdrop() {
+   const texture = useTexture("/hero-wave-fallback.png");
++  const camera = useThree((state) => state.camera);
+   const viewport = useThree((state) => state.viewport);
+ 
+   useEffect(() => {
+@@ -30,30 +31,37 @@ function StaticWaveBackdrop() {
+     texture.needsUpdate = true;
+   }, [texture]);
+ 
++  const GROUP_SCALE = 2.5;
++  const WORLD_Z = -1.5; // this mesh's actual depth once the parent group's scale is applied
++
++  // `state.viewport` is computed at z=0 (the camera's distance to the origin),
++  // but this plane actually sits further back at WORLD_Z. At that depth the
++  // camera's frustum is wider, so sizing the plane off the z=0 viewport left
++  // it too small — visible black borders on the sides on tablet aspect
++  // ratios. getCurrentViewport computes the viewport size AT this mesh's real
++  // depth, so the cover-fit math below is accurate regardless of aspect ratio.
++  const depthViewport = viewport.getCurrentViewport(camera, [0, 0, WORLD_Z]);
++
+   // Cover-fit the plane to the viewport, like CSS object-fit: cover, using
+   // the fallback PNG's real aspect ratio (1280x720) instead of stretching it.
+-  // Divided by 2.5 to cancel out the parent wave-group's scale={[2.5,2.5,2.5]}
+-  // (shared with the ShaderGradient branch) so this ends up viewport-sized
+-  // rather than 2.5x too large.
+   const imageAspect = 1280 / 720;
+-  const screenAspect = viewport.width / viewport.height;
+-  const GROUP_SCALE = 2.5;
++  const screenAspect = depthViewport.width / depthViewport.height;
+   const [planeWidth, planeHeight] =
+     screenAspect > imageAspect
+-      ? [viewport.width, viewport.width / imageAspect]
+-      : [viewport.height * imageAspect, viewport.height];
++      ? [depthViewport.width, depthViewport.width / imageAspect]
++      : [depthViewport.height * imageAspect, depthViewport.height];
+ 
+-  // Scale up slightly to ensure no edges show on weird aspect ratios like tablet portrait
+-  const EXTRA_SCALE = 1.15;
++  // Small safety margin only, now that the depth math itself is correct.
++  const EXTRA_SCALE = 1.03;
+   const scaledWidth = planeWidth * EXTRA_SCALE;
+   const scaledHeight = planeHeight * EXTRA_SCALE;
+ 
+   // Align the bottom of the plane with the bottom of the viewport so the wave is always at the bottom
+-  const yPos = (scaledHeight - viewport.height) / 2;
++  const yPos = (scaledHeight - depthViewport.height) / 2;
+ 
+   return (
+     <mesh
+-      position={[0, yPos, -1.5 / GROUP_SCALE]}
++      position={[0, yPos, WORLD_Z / GROUP_SCALE]}
+       scale={[scaledWidth / GROUP_SCALE, scaledHeight / GROUP_SCALE, 1]}
+     >
+       <planeGeometry args={[1, 1]} />
+@@ -287,7 +295,7 @@ export default function Hero() {
+   if (isWebGLDisabled) {
+     return (
+       <div
+-        className="absolute inset-0 overflow-hidden bg-black"
++        className="absolute inset-x-0 top-0 h-dvh overflow-hidden bg-black"
+         style={{ pointerEvents: "none" }}
+       >
+         <div className="absolute top-[22vh] md:top-[25vh] right-6 md:right-8 z-10 max-w-sm md:max-w-xl text-right select-none flex flex-wrap justify-end gap-x-1.5 md:gap-x-2">
+@@ -331,7 +339,7 @@ export default function Hero() {
+ 
+   return (
+     <div
+-      className="relative w-full h-screen overflow-hidden bg-black"
++      className="relative w-full h-dvh overflow-hidden bg-black"
+       style={{ pointerEvents: "none" }}
+     >
+       {/* Absolute overlay for the description text */}
+diff --git a/src/app/components/hero/HeroText.tsx b/src/app/components/hero/HeroText.tsx
+index fc551e2..86eeae8 100644
+--- a/src/app/components/hero/HeroText.tsx
++++ b/src/app/components/hero/HeroText.tsx
+@@ -3,7 +3,7 @@
+ import { Center, MeshTransmissionMaterial, Text3D } from "@react-three/drei";
+ import { useThree } from "@react-three/fiber";
+ 
+-import { useEffect, useMemo } from "react";
++import { useEffect, useMemo, useState } from "react";
+ import * as THREE from "three";
+ 
+ type Props = {
+@@ -30,12 +30,21 @@ export default function LiquidGlassText({
+     1.29,
+   );
+ 
++  // The caps above only bound the font SIZE against viewport height — they
++  // never check the actual rendered WIDTH of the word "talyawy". On wide,
++  // short viewports (tablet landscape) that word can still end up wider than
++  // the screen and get clipped on both edges. widthCorrection is measured
++  // from the real geometry in onUpdate below and shrinks the text as a whole
++  // if it doesn't fit, instead of relying on a height-only guess.
++  const [widthCorrection, setWidthCorrection] = useState(1);
++  const effectiveScale = targetScale * widthCorrection;
++
+   // Convert the exact pixel height of the Safari pill into 3D world units.
+   const safeGapWorld =
+     size.height > 0 ? (safeAreaPixels / size.height) * viewport.height : 0;
+ 
+   // Keep the bottom edge firmly near the visual bottom of the screen, lifted up exactly past the pill.
+-  const textHalfHeight = targetScale * 0.4;
++  const textHalfHeight = effectiveScale * 0.4;
+   const yPos = -viewport.height / 2 + 0.35 + textHalfHeight + safeGapWorld;
+ 
+   // Clipping plane for the "invisible line" reveal
+@@ -66,10 +75,28 @@ export default function LiquidGlassText({
+       letterSpacing={-0.02}
+       position={[0, yPos, 0]}
+       rotation={isLowTier ? [0, 0, 0] : [0, Math.PI, 0]}
++      scale={[widthCorrection, widthCorrection, widthCorrection]}
+       onUpdate={(self) => {
+         // Native, instant centering directly on the geometry.
+         // This permanently prevents any resizing glitches caused by wrapper components!
+         self.geometry.center();
++
++        // Measure the word's actual on-screen width (in world units, before
++        // the widthCorrection scale above is applied) and shrink it down if
++        // it would overflow the viewport — this is what actually guarantees
++        // the wordmark never runs off the sides, regardless of aspect ratio.
++        self.geometry.computeBoundingBox();
++        const box = self.geometry.boundingBox;
++        if (box) {
++          const rawWidth = box.max.x - box.min.x;
++          const maxAllowedWidth = viewport.width * 0.94;
++          const nextCorrection =
++            rawWidth > maxAllowedWidth ? maxAllowedWidth / rawWidth : 1;
++          setWidthCorrection((prev) =>
++            Math.abs(prev - nextCorrection) > 0.001 ? nextCorrection : prev,
++          );
++        }
++
+         invalidate();
+       }}
+     >
