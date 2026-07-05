@@ -279,7 +279,7 @@ export default function Hero() {
   if (isWebGLDisabled) {
     return (
       <div
-        className="relative w-full h-screen overflow-hidden bg-black"
+        className="absolute inset-0 overflow-hidden bg-black"
         style={{ pointerEvents: "none" }}
       >
         <div className="absolute top-[22vh] md:top-[25vh] right-6 md:right-8 z-10 max-w-sm md:max-w-xl text-right select-none flex flex-wrap justify-end gap-x-1.5 md:gap-x-2">
@@ -323,7 +323,7 @@ export default function Hero() {
 
   return (
     <div
-      className="relative w-fullx h-screen overflow-hidden bg-black"
+      className="relative w-full h-screen overflow-hidden bg-black"
       style={{ pointerEvents: "none" }}
     >
       {/* Absolute overlay for the description text */}
@@ -356,6 +356,7 @@ export default function Hero() {
         style={!isLowTier ? { filter: "blur(20px)", willChange: "filter, opacity" } : { willChange: "opacity" }}
       >
         <Canvas
+          frameloop={isLowTier ? "demand" : "always"}
           onCreated={({ gl }) => {
             gl.domElement.addEventListener("webglcontextlost", (e) => {
               e.preventDefault();
@@ -385,7 +386,11 @@ export default function Hero() {
           <pointLight position={[0, 5, 5]} intensity={2} />
 
           <Suspense fallback={null}>
-            <group ref={waveGroupRefCallback} scale={[2.5, 2.5, 2.5]}>
+            <group
+              ref={waveGroupRefCallback}
+              scale={[2.5, 2.5, 2.5]}
+              position={isLowTier ? [0, 0, 0] : [0, -2, 0]}
+            >
               {isLowTier ? (
                 <StaticWaveBackdrop />
               ) : (
@@ -427,7 +432,10 @@ export default function Hero() {
           </Suspense>
 
           <Suspense fallback={null}>
-            <group ref={textGroupRefCallback}>
+            <group
+              ref={textGroupRefCallback}
+              position={isLowTier ? [0, 0, 0] : [0, -1, 0]}
+            >
               <LiquidGlassText
                 text="talyawy"
                 safeAreaPixels={safeAreaBottom}

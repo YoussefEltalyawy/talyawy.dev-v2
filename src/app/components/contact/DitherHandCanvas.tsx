@@ -115,6 +115,8 @@ export default function DitherHandCanvas({
   const mobileVideoRef = useRef<HTMLVideoElement | null>(null);
   const mouseUvRef = useRef(new THREE.Vector2(-1, -1));
   
+  const tier = useDeviceTier();
+  
   const [video, setVideo] = useState<HTMLVideoElement | null>(null);
   const [ready, setReady] = useState(false);
   const isVisibleRef = useRef(false);
@@ -203,8 +205,10 @@ export default function DitherHandCanvas({
       return;
     }
 
+    const showFallbackVideo = tier === "low" || tier === "none" || isMobileOrTablet;
+
     const syncPlayback = () => {
-      const el = isMobileOrTablet ? mobileVideoRef.current : videoRef.current;
+      const el = showFallbackVideo ? mobileVideoRef.current : videoRef.current;
       if (!el) {
         console.log("DitherHandCanvas: syncPlayback called, but no video element exists yet.");
         return;
@@ -212,7 +216,7 @@ export default function DitherHandCanvas({
       const shouldPlay =
         isVisibleRef.current && !document.hidden && !reducedMotion;
       console.log("DitherHandCanvas: syncPlayback evaluation", {
-        isMobileOrTablet,
+        showFallbackVideo,
         isVisible: isVisibleRef.current,
         documentHidden: document.hidden,
         reducedMotion,
@@ -254,7 +258,7 @@ export default function DitherHandCanvas({
       io.disconnect();
       document.removeEventListener("visibilitychange", handleVisibility);
     };
-  }, [video, ready, reducedMotion, isMobileOrTablet, mounted]);
+  }, [video, ready, reducedMotion, isMobileOrTablet, tier, mounted]);
 
   // Track mouse globally to bypass pointer-events blocking from sibling overlays (like the content div).
   useEffect(() => {
@@ -289,17 +293,19 @@ export default function DitherHandCanvas({
     return <div ref={wrapperRef} className={className || "relative"} aria-hidden />;
   }
 
+  const showFallbackVideo = tier === "low" || tier === "none" || isMobileOrTablet;
+
   return (
     <div
       ref={wrapperRef}
-      className={`${className || "relative"} ${isMobileOrTablet ? "flex items-center justify-center" : ""}`}
+      className={`${className || "relative"} ${showFallbackVideo ? "flex items-center justify-center" : ""}`}
       style={{
-        opacity: isMobileOrTablet ? 1 : (ready ? 1 : 0),
-        transition: isMobileOrTablet ? "none" : "opacity 900ms ease",
+        opacity: showFallbackVideo ? 1 : (ready ? 1 : 0),
+        transition: showFallbackVideo ? "none" : "opacity 900ms ease",
       }}
       aria-hidden
     >
-      {isMobileOrTablet ? (
+      {showFallbackVideo ? (
         <video
           ref={mobileVideoRef}
           src="/contact-hands-reaching-mobile.mp4"

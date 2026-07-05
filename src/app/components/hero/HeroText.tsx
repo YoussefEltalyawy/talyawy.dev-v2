@@ -64,7 +64,7 @@ export default function LiquidGlassText({
       bevelSegments={isLowTier ? 3 : 12}
       letterSpacing={-0.02}
       position={[0, yPos, 0]}
-      rotation={[0, Math.PI, 0]}
+      rotation={isLowTier ? [0, 0, 0] : [0, Math.PI, 0]}
       onUpdate={(self) => {
         // Native, instant centering directly on the geometry.
         // This permanently prevents any resizing glitches caused by wrapper components!
