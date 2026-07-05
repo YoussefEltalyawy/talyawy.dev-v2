@@ -60,6 +60,7 @@ export default function Hero() {
   const textGroupRef = useRef<THREE.Group | null>(null);
   const [isMobile, setIsMobile] = useState(false);
   const [safeAreaBottom, setSafeAreaBottom] = useState(0);
+  const [isContextLost, setIsContextLost] = useState(false);
 
   // Hardware-based tier (RAM, cores, WebGL max texture size, GPU renderer
   // string) — NOT a screen-size/mobile check. An iPhone 13 stays on the
@@ -273,6 +274,53 @@ export default function Hero() {
     [tryStartAnimation]
   );
 
+  const isWebGLDisabled = tier === "none" || isContextLost;
+
+  if (isWebGLDisabled) {
+    return (
+      <div
+        className="relative w-full h-screen overflow-hidden bg-black"
+        style={{ pointerEvents: "none" }}
+      >
+        <div className="absolute top-[22vh] md:top-[25vh] right-6 md:right-8 z-10 max-w-sm md:max-w-xl text-right select-none flex flex-wrap justify-end gap-x-1.5 md:gap-x-2">
+          {[
+            "Creating",
+            "the",
+            "kind",
+            "of",
+            "internet",
+            "worth",
+            "exploring.",
+          ].map((word, index) => (
+            <span
+              key={index}
+              className="text-white font-kh-teka font-medium text-xl md:text-[22px] leading-snug md:leading-normal"
+            >
+              {word}
+              {word === "internet" && (
+                <span className="md:hidden basis-full h-0"></span>
+              )}
+            </span>
+          ))}
+        </div>
+        
+        {/* Cover-fit fallback wave image */}
+        <img
+          src="/hero-wave-fallback.png"
+          className="absolute inset-0 w-full h-full object-cover"
+          alt=""
+        />
+        
+        {/* Basic CSS fallback for the text */}
+        <div className="absolute inset-0 flex items-end justify-center pb-[10vh]">
+          <h1 className="text-[#c8d8d8] text-[23vw] leading-none opacity-90 tracking-tighter" style={{ fontFamily: "Editorial New, serif" }}>
+            talyawy
+          </h1>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
       className="relative w-fullx h-screen overflow-hidden bg-black"
@@ -308,6 +356,12 @@ export default function Hero() {
         style={!isLowTier ? { filter: "blur(20px)", willChange: "filter, opacity" } : { willChange: "opacity" }}
       >
         <Canvas
+          onCreated={({ gl }) => {
+            gl.domElement.addEventListener("webglcontextlost", (e) => {
+              e.preventDefault();
+              setIsContextLost(true);
+            });
+          }}
           style={{ pointerEvents: "none" }}
           dpr={[1, 2]}
           camera={{

@@ -57,11 +57,11 @@ export default function LiquidGlassText({
       font="/fonts/editorial.json"
       size={targetScale}
       height={targetScale * 0.005}
-      curveSegments={32}
+      curveSegments={isLowTier ? 8 : 32}
       bevelEnabled
       bevelSize={0.01}
       bevelThickness={0.01}
-      bevelSegments={12}
+      bevelSegments={isLowTier ? 3 : 12}
       letterSpacing={-0.02}
       position={[0, yPos, 0]}
       rotation={[0, Math.PI, 0]}
@@ -73,32 +73,48 @@ export default function LiquidGlassText({
     >
       {text}
 
-      <MeshTransmissionMaterial
-        ref={(mat: any) => {
-          if (mat && onMaterialReady) onMaterialReady(mat);
-        }}
-        clippingPlanes={isLowTier ? [] : [clipPlane]}
-        color="#c8d8d8"
-        metalness={0}
-        roughness={isLowTier ? 0.5 : 1} /* Start fully rough/blurred for the animation if not low tier */
-        transparent={true}
-        opacity={isLowTier ? 1 : 0} /* Start invisible if not low tier */
-        ior={1.8}
-        thickness={0.55}
-        reflectivity={0.45}
-        chromaticAberration={0.03}
-        clearcoat={1}
-        clearcoatRoughness={0}
-        iridescence={0.35}
-        iridescenceIOR={0.8}
-        iridescenceThicknessRange={[60, 180]}
-        anisotropicBlur={0.05}
-        distortion={0.06}
-        distortionScale={0.18}
-        temporalDistortion={0.04}
-        samples={isLowTier ? 1 : 2}
-        resolution={isLowTier ? 128 : 256}
-      />
+      {isLowTier ? (
+        <meshPhysicalMaterial
+          ref={(mat: any) => {
+            if (mat && onMaterialReady) onMaterialReady(mat);
+          }}
+          color="#c8d8d8"
+          transmission={1}
+          thickness={0.5}
+          roughness={0.15}
+          ior={1.8}
+          clearcoat={1}
+          clearcoatRoughness={0}
+          metalness={0}
+        />
+      ) : (
+        <MeshTransmissionMaterial
+          ref={(mat: any) => {
+            if (mat && onMaterialReady) onMaterialReady(mat);
+          }}
+          clippingPlanes={[clipPlane]}
+          color="#c8d8d8"
+          metalness={0}
+          roughness={1} /* Start fully rough/blurred for the animation if not low tier */
+          transparent={true}
+          opacity={0} /* Start invisible if not low tier */
+          ior={1.8}
+          thickness={0.55}
+          reflectivity={0.45}
+          chromaticAberration={0.03}
+          clearcoat={1}
+          clearcoatRoughness={0}
+          iridescence={0.35}
+          iridescenceIOR={0.8}
+          iridescenceThicknessRange={[60, 180]}
+          anisotropicBlur={0.05}
+          distortion={0.06}
+          distortionScale={0.18}
+          temporalDistortion={0.04}
+          samples={2}
+          resolution={256}
+        />
+      )}
     </Text3D>
   );
 }

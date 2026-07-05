@@ -2,12 +2,13 @@
 
 import { useEffect, useState } from "react";
 
-export type DeviceTier = "low" | "high";
+export type DeviceTier = "low" | "high" | "none";
 
 /**
  * Scores the device across multiple hardware signals.
  * Returns "low" when the combined score suggests the device will struggle
  * with the full hero (complex shader + MeshTransmissionMaterial FBO).
+ * Returns "none" if WebGL is completely unsupported and cannot be created.
  *
  * Deliberately conservative — a score of ≥2 is required so that
  * borderline-mid-range phones don't get downgraded unnecessarily.
@@ -38,6 +39,10 @@ function computeDeviceTier(): DeviceTier {
     const gl =
       (probe.getContext("webgl") as WebGLRenderingContext | null) ??
       (probe.getContext("experimental-webgl") as WebGLRenderingContext | null);
+
+    if (!gl) {
+      return "none";
+    }
 
     if (gl) {
       // Max texture size reveals the GPU's memory address space.
@@ -84,7 +89,8 @@ function computeDeviceTier(): DeviceTier {
       }
     }
   } catch {
-    // Probe failed (sandboxed iframe, strict CSP, etc.) — treat as capable.
+    // If WebGL fails completely due to browser blocking or absence, it can't render
+    return "none";
   }
 
   return score >= 2 ? "low" : "high";
