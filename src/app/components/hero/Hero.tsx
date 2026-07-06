@@ -2,15 +2,44 @@
 
 import { Canvas, useThree } from "@react-three/fiber";
 import { Suspense, useState, useEffect, useRef, useCallback } from "react";
+import { preload } from "react-dom";
+import Image from "next/image";
 import { ShaderGradient } from "@shadergradient/react";
 import { useTexture } from "@react-three/drei";
 import LiquidGlassText from "./HeroText";
 import { ensureShaderGradientCompat } from "./shadergradient-compat";
 import { useDeviceTier } from "@/app/hooks/useDeviceTier";
+import { ErrorBoundary } from "@/app/components/ErrorBoundary";
 
 import * as THREE from "three";
 import gsap from "gsap";
 
+// The very first paint of this section is what the browser measures for
+// Largest Contentful Paint, so the two assets the WebGL text/wave need are
+// hinted as early as possible. Calling react-dom's `preload` during render
+// (rather than in an effect) lets Next.js flush the resulting
+// <link rel="preload"> into the streamed HTML <head>, well before hydration.
+function preloadHeroAssets() {
+  preload("/fonts/editorial.json", { as: "fetch", crossOrigin: "anonymous" });
+  preload("/hero-wave-fallback.png", { as: "image" });
+}
+
+// Worst-case safety net for the intro reveal. This used to be 5000ms, which
+// meant that any time the natural readiness path was slow (cold cache, slow
+// connection, dev-server compile), the ENTIRE hero — header, wave, and sub
+// text, all gated on the same timeline — sat invisible for 5+ seconds. That
+// was the single biggest contributor to the reported ~7s LCP. The real
+// assets here are self-hosted and small, so the natural path resolves in a
+// few hundred ms in the vast majority of cases; this timeout only exists to
+// guarantee the page is never stuck on a black screen.
+const FALLBACK_ANIMATION_TIMEOUT_MS = 1200;
+const READINESS_POLL_INTERVAL_MS = 100;
+
+// If the 3D "talyawy" title still hasn't mounted this long after first
+// paint (font fetch stalls, a render error, a stuck promise, etc.) we show
+// the same static CSS title used in the no-WebGL path so the word is never
+// permanently missing — regardless of what caused the 3D text to fail.
+const TITLE_FALLBACK_GRACE_MS = 4000;
 
 ensureShaderGradientCompat();
 
@@ -66,13 +95,34 @@ function StaticWaveBackdrop() {
   );
 }
 
+// Static CSS title used both for the fully-WebGL-disabled path and as the
+// resilience fallback when the 3D text fails to mount in time. Kept as its
+// own component so both call sites stay pixel-identical.
+function StaticTitleWordmark({ className = "" }: { className?: string }) {
+  return (
+    <div
+      className={`absolute inset-0 flex items-end justify-center pb-[10vh] pointer-events-none ${className}`}
+    >
+      <h1
+        className="text-[#c8d8d8] text-[23vw] leading-none opacity-90 tracking-tighter"
+        style={{ fontFamily: "Editorial New, serif" }}
+      >
+        talyawy
+      </h1>
+    </div>
+  );
+}
+
 export default function Hero() {
+  preloadHeroAssets();
+
   const canvasWrapperRef = useRef<HTMLDivElement>(null);
   const waveGroupRef = useRef<THREE.Group | null>(null);
   const textGroupRef = useRef<THREE.Group | null>(null);
   const [isMobile, setIsMobile] = useState(false);
   const [safeAreaBottom, setSafeAreaBottom] = useState(0);
   const [isContextLost, setIsContextLost] = useState(false);
+  const [showTitleFallback, setShowTitleFallback] = useState(false);
 
   // Hardware-based tier (RAM, cores, WebGL max texture size, GPU renderer
   // string) — NOT a screen-size/mobile check. An iPhone 13 stays on the
@@ -85,7 +135,7 @@ export default function Hero() {
   // Each prerequisite sets its ref and calls tryStartAnimation().
   // The animation fires exactly once when ALL conditions are met,
   // regardless of the order the prerequisites resolve.
-  const materialRef = useRef<THREE.Material | null>(null);
+  const materialRef = useRef<THREE.MeshPhysicalMaterial | null>(null);
   const hasPlayedRef = useRef(false);
   const timelineRef = useRef<gsap.core.Timeline | null>(null);
   const safetyIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -166,7 +216,6 @@ export default function Hero() {
     if (materialRef.current) {
       if (isLowTier) {
         materialRef.current.opacity = 1;
-        // @ts-ignore
         materialRef.current.roughness = 0.5;
       } else {
         tl.to(
@@ -220,15 +269,15 @@ export default function Hero() {
     forceStartAnimation();
   }, [forceStartAnimation]);
 
-  // Safety-net: poll every 500ms in case a ref callback was missed.
-  // Force start after 5 seconds to ensure the site never gets stuck on a black screen.
+  // Safety-net: poll frequently in case a ref callback was missed, and force
+  // a start well before the reveal becomes visibly slow — see the constant
+  // comments above for why this window is short rather than 5s.
   useEffect(() => {
     const fallbackTimeout = setTimeout(() => {
       if (!hasPlayedRef.current) {
-        console.warn("Hero animation timeout reached. Forcing animation start.");
         forceStartAnimation();
       }
-    }, 5000);
+    }, FALLBACK_ANIMATION_TIMEOUT_MS);
 
     safetyIntervalRef.current = setInterval(() => {
       if (hasPlayedRef.current) {
@@ -237,7 +286,7 @@ export default function Hero() {
         return;
       }
       tryStartAnimation();
-    }, 500);
+    }, READINESS_POLL_INTERVAL_MS);
 
     return () => {
       clearTimeout(fallbackTimeout);
@@ -247,6 +296,19 @@ export default function Hero() {
       }
     };
   }, [tryStartAnimation, forceStartAnimation]);
+
+  // Belt-and-suspenders: if the 3D title still isn't up after a generous
+  // grace period (font fetch stalled, a thrown render error caught by the
+  // ErrorBoundary below, or any other silent failure), swap in the static
+  // CSS wordmark so "talyawy" is never permanently missing from the hero.
+  useEffect(() => {
+    const id = setTimeout(() => {
+      if (!textGroupRef.current || !materialRef.current) {
+        setShowTitleFallback(true);
+      }
+    }, TITLE_FALLBACK_GRACE_MS);
+    return () => clearTimeout(id);
+  }, []);
 
   // Cleanup the timeline on unmount
   useEffect(() => {
@@ -260,7 +322,7 @@ export default function Hero() {
 
   // Callback for when the material is ready from HeroText
   const handleMaterialReady = useCallback(
-    (mat: THREE.Material) => {
+    (mat: THREE.MeshPhysicalMaterial) => {
       materialRef.current = mat;
       tryStartAnimation();
     },
@@ -285,6 +347,10 @@ export default function Hero() {
     },
     [tryStartAnimation]
   );
+
+  const handleTextRenderError = useCallback(() => {
+    setShowTitleFallback(true);
+  }, []);
 
   const isWebGLDisabled = tier === "none" || isContextLost;
 
@@ -317,18 +383,17 @@ export default function Hero() {
         </div>
         
         {/* Cover-fit fallback wave image aligned to bottom */}
-        <img
+        <Image
           src="/hero-wave-fallback.png"
-          className="absolute inset-0 w-full h-full object-cover object-bottom"
           alt=""
+          fill
+          priority
+          sizes="100vw"
+          className="object-cover object-bottom"
         />
-        
+
         {/* Basic CSS fallback for the text */}
-        <div className="absolute inset-0 flex items-end justify-center pb-[10vh]">
-          <h1 className="text-[#c8d8d8] text-[23vw] leading-none opacity-90 tracking-tighter" style={{ fontFamily: "Editorial New, serif" }}>
-            talyawy
-          </h1>
-        </div>
+        <StaticTitleWordmark />
       </div>
     );
   }
@@ -418,7 +483,6 @@ export default function Hero() {
                   color2="#487548"
                   color3="#000000"
                   envPreset="city"
-                  // @ts-ignore
                   fov={40}
                   grain="on"
                   lightType="3d"
@@ -444,17 +508,19 @@ export default function Hero() {
           </Suspense>
 
           <Suspense fallback={null}>
-            <group
-              ref={textGroupRefCallback}
-              position={isLowTier ? [0, 0, 0] : [0, -1, 0]}
-            >
-              <LiquidGlassText
-                text="talyawy"
-                safeAreaPixels={safeAreaBottom}
-                onMaterialReady={handleMaterialReady}
-                isLowTier={isLowTier}
-              />
-            </group>
+            <ErrorBoundary fallback={null} onError={handleTextRenderError}>
+              <group
+                ref={textGroupRefCallback}
+                position={isLowTier ? [0, 0, 0] : [0, -1, 0]}
+              >
+                <LiquidGlassText
+                  text="talyawy"
+                  safeAreaPixels={safeAreaBottom}
+                  onMaterialReady={handleMaterialReady}
+                  isLowTier={isLowTier}
+                />
+              </group>
+            </ErrorBoundary>
           </Suspense>
 
           <ambientLight intensity={0.4} />
@@ -462,6 +528,13 @@ export default function Hero() {
           <directionalLight position={[-3, 2, -4]} intensity={0.15} />
         </Canvas>
       </div>
+
+      {/* Resilience fallback: only ever shown if the 3D title fails to
+          mount within TITLE_FALLBACK_GRACE_MS. Invisible in the normal
+          success path. */}
+      {showTitleFallback && (
+        <StaticTitleWordmark className="opacity-0 animate-[fadeIn_0.6s_ease-out_forwards]" />
+      )}
     </div>
   );
 }

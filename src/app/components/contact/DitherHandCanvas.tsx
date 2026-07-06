@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { EffectComposer, Bloom } from "@react-three/postprocessing";
@@ -38,12 +38,7 @@ function DitherPlane({
   const tier = useDeviceTier();
   const smoothMouse = useRef(new THREE.Vector2(-1, -1));
 
-  useEffect(() => {
-    console.log("DitherPlane: Rendering. Three.js canvas size:", size.width, "x", size.height, "ready state flag:", ready);
-  }, [size, ready]);
-
   const texture = useMemo(() => {
-    console.log("DitherPlane: Creating new VideoTexture for video:", video.src);
     const tex = new THREE.VideoTexture(video);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.minFilter = THREE.LinearFilter;
@@ -54,16 +49,12 @@ function DitherPlane({
 
   useEffect(() => {
     return () => {
-      console.log("DitherPlane: Disposing VideoTexture");
       texture.dispose();
     };
   }, [texture]);
 
   const videoResolution = useMemo(
-    () => {
-      console.log("DitherPlane: Computing video resolution:", video.videoWidth, "x", video.videoHeight);
-      return new THREE.Vector2(video.videoWidth || 16, video.videoHeight || 9);
-    },
+    () => new THREE.Vector2(video.videoWidth || 16, video.videoHeight || 9),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [video, ready]
   );
@@ -153,7 +144,6 @@ export default function DitherHandCanvas({
   useEffect(() => {
     if (isMobileOrTablet || !mounted) return;
 
-    console.log("DitherHandCanvas: Initializing video with src:", videoSrc);
     const el = document.createElement("video");
     el.src = videoSrc;
     el.muted = true;
@@ -164,32 +154,24 @@ export default function DitherHandCanvas({
     videoRef.current = el;
 
     const handleLoaded = () => {
-      console.log("DitherHandCanvas: Video loadeddata event fired. Natural size:", el.videoWidth, "x", el.videoHeight);
       setVideo(el);
       setReady(true);
     };
 
-    const handleMetadata = () => {
-      console.log("DitherHandCanvas: Video loadedmetadata event. Size:", el.videoWidth, "x", el.videoHeight);
+    const handleError = () => {
+      // Swallow load errors — the UI simply keeps showing the wave
+      // backdrop underneath rather than a broken canvas.
     };
 
-    const handleError = (e: Event) => {
-      console.error("DitherHandCanvas: Video failed to load. Event:", e, "Error object:", el.error);
-    };
-
-    el.addEventListener("loadedmetadata", handleMetadata);
     el.addEventListener("loadeddata", handleLoaded);
     el.addEventListener("error", handleError);
 
     // If video is already cached/loaded, readyState will be >= 2 (HAVE_CURRENT_DATA)
     if (el.readyState >= 2) {
-      console.log("DitherHandCanvas: Video readyState already >= 2 on init. ReadyState:", el.readyState);
       handleLoaded();
     }
 
     return () => {
-      console.log("DitherHandCanvas: Cleaning up video element");
-      el.removeEventListener("loadedmetadata", handleMetadata);
       el.removeEventListener("loadeddata", handleLoaded);
       el.removeEventListener("error", handleError);
       el.pause();
@@ -200,43 +182,30 @@ export default function DitherHandCanvas({
 
   // Pause/play based on viewport visibility + tab visibility + reduced motion.
   useEffect(() => {
-    if (!wrapperRef.current || !mounted) {
-      console.warn("DitherHandCanvas: wrapperRef.current is null on playback sync setup");
-      return;
-    }
+    // Not mounted yet is the normal, expected state on the very first effect
+    // pass (mounted flips true moments later in the effect above, which
+    // re-runs this one) — nothing to sync yet, so just wait for that re-run.
+    if (!mounted || !wrapperRef.current) return;
 
     const showFallbackVideo = tier === "low" || tier === "none" || isMobileOrTablet;
 
     const syncPlayback = () => {
       const el = showFallbackVideo ? mobileVideoRef.current : videoRef.current;
-      if (!el) {
-        console.log("DitherHandCanvas: syncPlayback called, but no video element exists yet.");
-        return;
-      }
+      if (!el) return;
       const shouldPlay =
         isVisibleRef.current && !document.hidden && !reducedMotion;
-      console.log("DitherHandCanvas: syncPlayback evaluation", {
-        showFallbackVideo,
-        isVisible: isVisibleRef.current,
-        documentHidden: document.hidden,
-        reducedMotion,
-        shouldPlay,
-        readyState: el.readyState,
-        paused: el.paused
-      });
       if (shouldPlay) {
-        el.play()
-          .then(() => console.log("DitherHandCanvas: video started playing successfully"))
-          .catch((err) => console.error("DitherHandCanvas: el.play() failed:", err));
+        el.play().catch(() => {
+          // Autoplay can be rejected by the browser (e.g. no user gesture
+          // yet) — playback will simply retry on the next sync.
+        });
       } else {
         el.pause();
-        console.log("DitherHandCanvas: video paused");
       }
     };
 
     const io = new IntersectionObserver(
       ([entry]) => {
-        console.log("DitherHandCanvas: IntersectionObserver triggered. isIntersecting:", entry.isIntersecting);
         isVisibleRef.current = entry.isIntersecting;
         syncPlayback();
       },
@@ -244,19 +213,14 @@ export default function DitherHandCanvas({
     );
     io.observe(wrapperRef.current);
 
-    const handleVisibility = () => {
-      console.log("DitherHandCanvas: visibilitychange triggered. document.hidden:", document.hidden);
-      syncPlayback();
-    };
-    document.addEventListener("visibilitychange", handleVisibility);
+    document.addEventListener("visibilitychange", syncPlayback);
 
     // Reduced-motion / video-ready changes also need a resync.
     syncPlayback();
 
     return () => {
-      console.log("DitherHandCanvas: Cleaning up playback sync");
       io.disconnect();
-      document.removeEventListener("visibilitychange", handleVisibility);
+      document.removeEventListener("visibilitychange", syncPlayback);
     };
   }, [video, ready, reducedMotion, isMobileOrTablet, tier, mounted]);
 
@@ -283,7 +247,7 @@ export default function DitherHandCanvas({
       }
     };
 
-    window.addEventListener("mousemove", handleGlobalMove);
+    window.addEventListener("mousemove", handleGlobalMove, { passive: true });
     return () => {
       window.removeEventListener("mousemove", handleGlobalMove);
     };

@@ -1,6 +1,6 @@
 "use client";
 
-import { Center, MeshTransmissionMaterial, Text3D } from "@react-three/drei";
+import { MeshTransmissionMaterial, Text3D } from "@react-three/drei";
 import { useThree } from "@react-three/fiber";
 
 import { useEffect, useMemo } from "react";
@@ -9,7 +9,7 @@ import * as THREE from "three";
 type Props = {
   text?: string;
   safeAreaPixels?: number;
-  onMaterialReady?: (material: THREE.Material) => void;
+  onMaterialReady?: (material: THREE.MeshPhysicalMaterial) => void;
   isLowTier?: boolean;
 };
 
@@ -80,7 +80,7 @@ export default function LiquidGlassText({
 
       {isLowTier ? (
         <meshPhysicalMaterial
-          ref={(mat: any) => {
+          ref={(mat: THREE.MeshPhysicalMaterial | null) => {
             if (mat && onMaterialReady) onMaterialReady(mat);
           }}
           color="#c8d8d8"
@@ -94,8 +94,14 @@ export default function LiquidGlassText({
         />
       ) : (
         <MeshTransmissionMaterial
-          ref={(mat: any) => {
-            if (mat && onMaterialReady) onMaterialReady(mat);
+          ref={(mat) => {
+            // drei declares this ref as its JSX-attributes shape rather than
+            // the real MeshTransmissionMaterialImpl instance (which extends
+            // THREE.MeshPhysicalMaterial at runtime) — cast explicitly
+            // instead of typing the param as `any`.
+            if (mat && onMaterialReady) {
+              onMaterialReady(mat as unknown as THREE.MeshPhysicalMaterial);
+            }
           }}
           clippingPlanes={[clipPlane]}
           color="#c8d8d8"

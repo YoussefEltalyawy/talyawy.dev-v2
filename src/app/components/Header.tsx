@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useRef } from "react";
 import Link from "next/link";
-import { detectLowTierDevice } from "@/app/lib/deviceTier";
+import { useDeviceTier } from "@/app/hooks/useDeviceTier";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useGSAP } from "@gsap/react";
@@ -14,14 +14,14 @@ if (typeof window !== "undefined") {
 export default function Header() {
   const [time, setTime] = useState<string>("");
   const [mounted, setMounted] = useState(false);
-  const [isLowTier, setIsLowTier] = useState<boolean>(false);
+  const tier = useDeviceTier();
+  const isLowTier = tier !== "high";
   const headerRef = useRef<HTMLElement>(null);
   const logoRef = useRef<HTMLDivElement>(null);
   const timeRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setMounted(true);
-    setIsLowTier(detectLowTierDevice());
     const updateTime = () => {
       const formatter = new Intl.DateTimeFormat("en-US", {
         timeZone: "Africa/Cairo",
