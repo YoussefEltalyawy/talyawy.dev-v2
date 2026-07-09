@@ -3,6 +3,7 @@ import "./globals.css";
 import localFont from "next/font/local";
 import Header from "@/app/components/Header";
 import SmoothScroll from "@/app/components/SmoothScroll";
+import LoadingScreen from "@/app/components/LoadingScreen";
 
 const ppEditorialNew = localFont({
   src: [
@@ -60,6 +61,7 @@ export default function RootLayout({
       className={`${ppEditorialNew.variable} ${khTeka.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
+        <LoadingScreen />
         <SmoothScroll>
           <Header />
           {children}

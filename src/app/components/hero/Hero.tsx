@@ -186,6 +186,13 @@ export default function Hero() {
       safetyIntervalRef.current = null;
     }
 
+    // Tell the loading screen the hero is about to reveal itself — this
+    // is the same readiness gate the hero uses internally, so the
+    // overlay fades at the exact right moment rather than on a guess.
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event("hero:ready"));
+    }
+
     const tl = gsap.timeline({
       defaults: { ease: "power2.out" },
     });

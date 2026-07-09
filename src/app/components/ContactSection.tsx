@@ -4,7 +4,24 @@ import { useRef } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useGSAP } from "@gsap/react";
-import DitherHandCanvas from "./contact/DitherHandCanvas";
+import dynamic from "next/dynamic";
+
+// This section sits below the fold and is the only consumer of
+// @react-three/postprocessing (Bloom) plus a second, independent
+// three.js Canvas instance. Importing it directly would bundle all of
+// that into the same initial JS payload the hero needs for first
+// paint. Loading it dynamically (client-only, no SSR) defers that cost
+// until the browser is actually idle/scrolling toward this section,
+// instead of paying for it before the hero can even render.
+const DitherHandCanvas = dynamic(
+  () => import("./contact/DitherHandCanvas"),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="absolute inset-0 bg-[#111B11]" aria-hidden />
+    ),
+  }
+);
 
 if (typeof window !== "undefined") {
   gsap.registerPlugin(ScrollTrigger);
