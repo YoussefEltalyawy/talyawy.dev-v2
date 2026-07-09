@@ -77,7 +77,8 @@ function StaticWaveBackdrop() {
   const currentVw = viewport.width * distanceRatio;
   const currentVh = viewport.height * distanceRatio;
 
-  const imageAspect = texture.image ? (texture.image.width / texture.image.height) : (isPortraitMobile ? 9/16 : 1280/720);
+  const image = texture.image as any;
+  const imageAspect = image?.width && image?.height ? (image.width / image.height) : (isPortraitMobile ? 9/16 : 1280/720);
   const screenAspect = currentVw / currentVh;
 
   // On mobile portrait, use contain-width fitting.
