@@ -6,6 +6,7 @@ import { useDeviceTier } from "@/app/hooks/useDeviceTier";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useGSAP } from "@gsap/react";
+import DeviceDebugMenu from "./DeviceDebugMenu";
 
 if (typeof window !== "undefined") {
   gsap.registerPlugin(ScrollTrigger);
@@ -72,14 +73,8 @@ export default function Header() {
         </Link>
       </div>
 
-      {/* Device Tier Indicator in the center */}
-      <div className="pointer-events-auto flex items-center justify-center overflow-hidden py-1 hidden">
-        <span 
-          className="anim-header-item block text-white/50 text-[10px] md:text-xs font-mono tracking-widest select-none uppercase bg-black/20 px-3 py-1 rounded-full border border-white/10"
-        >
-          {mounted ? (isLowTier ? "Device: Weak (Image)" : "Device: Capable (Shader)") : "..."}
-        </span>
-      </div>
+      {/* Device Tier Indicator / Debug Menu in the center */}
+      {mounted && <DeviceDebugMenu />}
 
       {/* Time in Egypt on the right */}
       <div 

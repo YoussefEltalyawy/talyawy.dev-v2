@@ -22,8 +22,8 @@ export const projects: Project[] = [
         url: "https://woke-eg.com",
         desktopShowcase: "/woke-desktop-showcase.mp4",
         mobileShowcase: "/woke-mobile-showcase.mp4",
-        desktopFallback: "/woke-desktop-fallback.png",
-        mobileFallback: "/woke-mobile-fallback.png",
+        desktopFallback: "/woke-desktop-fallback.webp",
+        mobileFallback: "/woke-mobile-fallback.webp",
     },
     {
         id: "project-may",
@@ -33,8 +33,8 @@ export const projects: Project[] = [
         url: "https://project-may-chem.vercel.app",
         desktopShowcase: "/prjktmay-desktop-showcase.mp4",
         mobileShowcase: "/prjktmay-mobile-showcase.mp4",
-        desktopFallback: "/prjktmay-desktop-placeholder.png",
-        mobileFallback: "/prjktmay-mobile-fallback.png",
+        desktopFallback: "/prjktmay-desktop-placeholder.webp",
+        mobileFallback: "/prjktmay-mobile-fallback.webp",
     },
     {
         id: "salty",
@@ -44,8 +44,8 @@ export const projects: Project[] = [
         url: "https://saltyeg.com",
         desktopShowcase: "/salty-desktop-showcase.mp4",
         mobileShowcase: "/salty-mobile-showcase.mp4",
-        desktopFallback: "/salty-desktop-fallback.png",
-        mobileFallback: "/salty-mobile-fallback.png",
+        desktopFallback: "/salty-desktop-fallback.webp",
+        mobileFallback: "/salty-mobile-fallback.webp",
     },
     {
         id: "ankh",
@@ -55,7 +55,7 @@ export const projects: Project[] = [
         url: "https://ankhbytalyawy.vercel.app",
         desktopShowcase: "/ankh-desktop-showcase.mp4",
         mobileShowcase: "/ankh-mobile-showcase.mp4",
-        desktopFallback: "/ankh-desktop-placecholder.png",
-        mobileFallback: "/ankh-mobile-fallback.png",
+        desktopFallback: "/ankh-desktop-placecholder.webp",
+        mobileFallback: "/ankh-mobile-fallback.webp",
     },
 ];

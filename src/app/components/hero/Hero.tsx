@@ -21,7 +21,8 @@ import gsap from "gsap";
 // <link rel="preload"> into the streamed HTML <head>, well before hydration.
 function preloadHeroAssets() {
   preload("/fonts/editorial.json", { as: "fetch", crossOrigin: "anonymous" });
-  preload("/hero-wave-fallback.png", { as: "image" });
+  preload("/hero-wave-fallback.webp", { as: "image" });
+  preload("/hero-wave-mobile.webp", { as: "image" });
 }
 
 // Worst-case safety net for the intro reveal. This used to be 5000ms, which
@@ -51,12 +52,16 @@ ensureShaderGradientCompat();
 // has something to show through, without ever running the expensive
 // per-pixel water shader that was crashing weak GPUs.
 function StaticWaveBackdrop() {
-  const texture = useTexture("/hero-wave-fallback.png");
-  const { viewport, camera } = useThree();
+  const { viewport, camera, size } = useThree();
+  const isPortraitMobile = size.width < 768 && size.height > size.width;
+  const textureUrl = isPortraitMobile ? "/hero-wave-mobile.webp" : "/hero-wave-fallback.webp";
+  const texture = useTexture(textureUrl);
 
   useEffect(() => {
-    texture.colorSpace = THREE.SRGBColorSpace;
-    texture.needsUpdate = true;
+    if (texture) {
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.needsUpdate = true;
+    }
   }, [texture]);
 
   // The group scale is [2.5, 2.5, 2.5]
@@ -72,17 +77,30 @@ function StaticWaveBackdrop() {
   const currentVw = viewport.width * distanceRatio;
   const currentVh = viewport.height * distanceRatio;
 
-  const imageAspect = 1280 / 720;
+  const imageAspect = texture.image ? (texture.image.width / texture.image.height) : (isPortraitMobile ? 9/16 : 1280/720);
   const screenAspect = currentVw / currentVh;
 
-  // Cover-fit
-  const [planeWidth, planeHeight] =
-    screenAspect > imageAspect
-      ? [currentVw, currentVw / imageAspect]
-      : [currentVh * imageAspect, currentVh];
+  // On mobile portrait, use contain-width fitting.
+  // Tablets and desktops, and mobile landscape keep cover-fit.
+  let planeWidth: number;
+  let planeHeight: number;
 
-  // Align the bottom of the plane with the bottom of the viewport at this depth
-  const yPosLocal = (planeHeight - currentVh) / 2 / GROUP_SCALE;
+  if (isPortraitMobile) {
+    // Contain-width: fill the screen width, let height follow naturally
+    planeWidth = currentVw;
+    planeHeight = currentVw / imageAspect;
+  } else {
+    // Cover-fit: fill the entire viewport, crop the excess
+    [planeWidth, planeHeight] =
+      screenAspect > imageAspect
+        ? [currentVw, currentVw / imageAspect]
+        : [currentVh * imageAspect, currentVh];
+  }
+
+  // Align the bottom of the plane with the bottom of the viewport at this depth,
+  // then nudge it down a touch more on mobile portrait so the wave anchors lower.
+  const mobileYNudge = isPortraitMobile ? -0.02 : 0;
+  const yPosLocal = (planeHeight - currentVh) / 2 / GROUP_SCALE + mobileYNudge;
 
   return (
     <mesh
@@ -382,15 +400,30 @@ export default function Hero() {
           ))}
         </div>
         
-        {/* Cover-fit fallback wave image aligned to bottom */}
-        <Image
-          src="/hero-wave-fallback.png"
-          alt=""
-          fill
-          priority
-          sizes="100vw"
-          className="object-cover object-bottom"
-        />
+        {/* Cover-fit fallback wave images aligned to bottom */}
+        {/* Landscape / Desktop fallback */}
+        <div className="absolute inset-0 hidden md:block landscape:block">
+          <Image
+            src="/hero-wave-fallback.webp"
+            alt=""
+            fill
+            priority
+            sizes="100vw"
+            className="object-cover object-bottom"
+          />
+        </div>
+
+        {/* Mobile Portrait fallback */}
+        <div className="absolute inset-0 block md:hidden landscape:hidden">
+          <Image
+            src="/hero-wave-mobile.webp"
+            alt=""
+            fill
+            priority
+            sizes="100vw"
+            className="object-cover object-bottom"
+          />
+        </div>
 
         {/* Basic CSS fallback for the text */}
         <StaticTitleWordmark />
@@ -483,7 +516,7 @@ export default function Hero() {
                   color2="#487548"
                   color3="#000000"
                   envPreset="city"
-                  fov={40}
+                  {...({ fov: 40 } as any)}
                   grain="on"
                   lightType="3d"
                   pixelDensity={1}

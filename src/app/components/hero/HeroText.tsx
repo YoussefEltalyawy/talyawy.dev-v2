@@ -23,11 +23,11 @@ export default function LiquidGlassText({
   const size = useThree((state) => state.size);
   const invalidate = useThree((state) => state.invalidate);
 
-  // Use slightly larger scale on weak devices where the text rendering looks slightly different
+  // Scale the text to fit the viewport proportionally
   const targetScale = Math.min(
-    viewport.width * (isLowTier ? 0.24 : 0.23),
-    viewport.height * (isLowTier ? 0.45 : 0.43),
-    isLowTier ? 1.35 : 1.29,
+    viewport.width * 0.23,
+    viewport.height * 0.43,
+    1.29,
   );
 
   // Convert the exact pixel height of the Safari pill into 3D world units.
@@ -36,9 +36,7 @@ export default function LiquidGlassText({
 
   // Keep the bottom edge firmly near the visual bottom of the screen, lifted up exactly past the pill.
   const textHalfHeight = targetScale * 0.4;
-  // Apply the 0.65 offset fix only on weak devices to clear the navigation bar overlay,
-  // while keeping the original 0.35 offset on strong devices.
-  const baseOffset = isLowTier ? 0.65 : 0.35;
+  const baseOffset = 0.35;
   const yPos = -viewport.height / 2 + baseOffset + textHalfHeight + safeGapWorld;
 
   // Clipping plane for the "invisible line" reveal

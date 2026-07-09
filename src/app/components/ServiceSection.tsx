@@ -141,7 +141,7 @@ export default function ServicesSection() {
         aria-hidden
         className="absolute inset-0 pointer-events-none opacity-[0.35] z-0"
         style={{
-          backgroundImage: "url('/noise.png')",
+          backgroundImage: "url('/noise.webp')",
           backgroundRepeat: "repeat",
           backgroundSize: "120px",
         }}

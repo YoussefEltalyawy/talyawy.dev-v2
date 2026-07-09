@@ -107,8 +107,35 @@ export function useDeviceTier(): DeviceTier {
   const [tier, setTier] = useState<DeviceTier>("high");
 
   useEffect(() => {
-    setTier(computeDeviceTier());
+    const updateTier = () => {
+      const override = localStorage.getItem("DEBUG_DEVICE_TIER") as DeviceTier | null;
+      if (override && ["low", "high", "none"].includes(override)) {
+        setTier(override);
+      } else {
+        setTier(computeDeviceTier());
+      }
+    };
+
+    updateTier();
+
+    window.addEventListener("deviceTierChange", updateTier);
+    return () => window.removeEventListener("deviceTierChange", updateTier);
   }, []);
 
   return tier;
+}
+
+export function setDeviceTierOverride(tier: DeviceTier | null) {
+  if (tier) {
+    localStorage.setItem("DEBUG_DEVICE_TIER", tier);
+  } else {
+    localStorage.removeItem("DEBUG_DEVICE_TIER");
+  }
+  window.dispatchEvent(new Event("deviceTierChange"));
+}
+
+export function getDeviceTierOverride(): DeviceTier | null {
+  if (typeof window === "undefined") return null;
+  const override = localStorage.getItem("DEBUG_DEVICE_TIER") as DeviceTier | null;
+  return override && ["low", "high", "none"].includes(override) ? override : null;
 }
