@@ -155,6 +155,7 @@ export default function Hero() {
   const hasPlayedRef = useRef(false);
   const timelineRef = useRef<gsap.core.Timeline | null>(null);
   const safetyIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const textCaughtUpRef = useRef(false);
 
   useEffect(() => {
     const handleResize = () => setIsMobile(window.innerWidth < 768);
@@ -255,11 +256,15 @@ export default function Hero() {
       } else {
         tl.fromTo(
           textGroupRef.current.position,
-          { y: -1 },
+          { y: -2.5 },
           { y: 0, duration: 1.5 },
           "<"
         );
       }
+    }
+
+    if (materialRef.current && textGroupRef.current) {
+      textCaughtUpRef.current = true;
     }
 
     // Step 5: Sub Hero Text
@@ -302,8 +307,6 @@ export default function Hero() {
   // does" bug. This gives the text its own standalone catch-up reveal
   // for exactly that late-arrival case, so it always eventually appears
   // instead of being silently dropped.
-  const textCaughtUpRef = useRef(false);
-
   const tryCatchUpTextReveal = useCallback(() => {
     // Only relevant once the main timeline has already played without the
     // text — if it hasn't played yet, tryStartAnimation's normal path
@@ -324,7 +327,7 @@ export default function Hero() {
     } else {
       gsap.fromTo(
         group.position,
-        { y: -1 },
+        { y: -2.5 },
         { y: 0, duration: 1.2, ease: "power2.out" }
       );
       gsap.to(mat, {
@@ -597,7 +600,7 @@ export default function Hero() {
             <ErrorBoundary fallback={null} onError={handleTextRenderError}>
               <group
                 ref={textGroupRefCallback}
-                position={isLowTier ? [0, 0, 0] : [0, -1, 0]}
+                position={isLowTier ? [0, 0, 0] : [0, -2.5, 0]}
               >
                 <LiquidGlassText
                   text="talyawy"
