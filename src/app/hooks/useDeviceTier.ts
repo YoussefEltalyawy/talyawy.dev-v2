@@ -1,125 +1,89 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { getGPUTier, TierResult } from "detect-gpu";
 
 export type DeviceTier = "low" | "high" | "none";
 
+// Self-hosted copy of detect-gpu's benchmark JSON (see public/gpu-benchmarks)
+// instead of the package's default of fetching from unpkg at runtime. Keeps
+// the hero's very-first-load path off a third-party CDN entirely — no
+// external request, nothing to fail if unpkg is slow/blocked/down.
+const BENCHMARKS_URL = "/gpu-benchmarks";
+
+// getGPUTier() creates a temporary WebGL context and does a benchmark-data
+// lookup — cheap, but no reason to repeat it for every component that calls
+// useDeviceTier() (Hero, DitherHandCanvas, DeviceDebugMenu all do). Every
+// hook instance in a session shares this one in-flight/resolved promise.
+let gpuTierPromise: Promise<TierResult> | null = null;
+function getSharedGPUTier(): Promise<TierResult> {
+  if (!gpuTierPromise) {
+    gpuTierPromise = getGPUTier({ benchmarksURL: BENCHMARKS_URL });
+  }
+  return gpuTierPromise;
+}
+
 /**
- * Scores the device across multiple hardware signals.
- * Returns "low" when the combined score suggests the device will struggle
- * with the full hero (complex shader + MeshTransmissionMaterial FBO).
- * Returns "none" if WebGL is completely unsupported and cannot be created.
+ * Maps detect-gpu's benchmark-based result to our three-tier model.
  *
- * Deliberately conservative — a score of ≥2 is required so that
- * borderline-mid-range phones don't get downgraded unnecessarily.
+ * detect-gpu classifies against a real GPU benchmark database (gfxbench.com
+ * scores) rather than guessing from hand-picked renderer-string substrings,
+ * so it correctly handles GPUs/browsers our own heuristic couldn't — e.g.
+ * privacy-hardened browsers that block the renderer string, or newer budget
+ * Android GPUs no static pattern list would know about.
+ *
+ * - WEBGL_UNSUPPORTED → "none": no WebGL context could be created at all.
+ * - tier 0 or 1 (blocklisted, reported <30fps, or renderer string
+ *   unavailable) → "low": use the static fallback image + simple material.
+ * - tier 2 or 3 (>=30fps, benchmarked) → "high": full shader + liquid glass.
  */
-function computeDeviceTier(): DeviceTier {
-  if (typeof window === "undefined") return "high";
-
-  const nav = navigator as Navigator & { deviceMemory?: number };
-  let score = 0;
-
-  // ── 1. Device RAM ─────────────────────────────────────────────────────────
-  // Exposed by Chrome / Android Chrome. Not available in Safari (returns undefined).
-  // Values are rounded: 0.25 / 0.5 / 1 / 2 / 4 / 8. Capped at 8 by spec.
-  const mem = nav.deviceMemory;
-  if (mem !== undefined) {
-    if (mem < 2) score += 3; // budget phone / very old tablet
-    else if (mem < 4) score += 2; // 2–3 GB — typical struggling device
-  }
-
-  // ── 2. Logical CPU cores ──────────────────────────────────────────────────
-  const cores = navigator.hardwareConcurrency ?? 0;
-  if (cores > 0 && cores <= 4) score += 1; // not a dealbreaker alone, but adds up
-
-  // ── 3. WebGL capability probe ─────────────────────────────────────────────
-  // Creates a tiny offline context — zero memory cost, never rendered.
-  try {
-    const probe = document.createElement("canvas");
-    const gl =
-      (probe.getContext("webgl") as WebGLRenderingContext | null) ??
-      (probe.getContext("experimental-webgl") as WebGLRenderingContext | null);
-
-    if (!gl) {
-      return "none";
-    }
-
-    if (gl) {
-      // Max texture size reveals the GPU's memory address space.
-      const maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number;
-      if (maxTex < 4096) score += 3; // extremely constrained GPU
-      else if (maxTex < 8192) score += 1; // limited but functional
-
-      // GPU renderer string — match known weak/mid-range patterns.
-      // Only available when WEBGL_debug_renderer_info is not blocked
-      // (Chrome exposes it; privacy-hardened browsers may not).
-      const dbg = gl.getExtension("WEBGL_debug_renderer_info");
-      if (dbg) {
-        const renderer = (
-          gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) as string
-        ).toLowerCase();
-
-        // ── Weak GPUs (+2 each) ───────────────────────────────────────────
-        // Old Mali T-series, Mali-400/450 family, Mali-G52 (budget), legacy
-        // PowerVR SGX, and budget Adreno 3xx/4xx/early-5xx
-        const weak = [
-          "mali-t",
-          "mali-4",
-          "mali-g52",
-          "sgx",
-          "powervr ge8",
-          "powervr ge9",
-          "adreno (tm) 3",
-          "adreno (tm) 4",
-          "adreno (tm) 50",
-        ];
-
-        // ── Mid-range GPUs (+1 each) ──────────────────────────────────────
-        // Adreno 510-519, Adreno 610-619 (Snapdragon 4xx/6xx tablets),
-        // Mali-G57 / G68 (Dimensity 700-800 tablets)
-        const mid = [
-          "adreno (tm) 51",
-          "adreno (tm) 61",
-          "mali-g57",
-          "mali-g68",
-        ];
-
-        if (weak.some((p) => renderer.includes(p))) score += 2;
-        else if (mid.some((p) => renderer.includes(p))) score += 1;
-      }
-    }
-  } catch {
-    // If WebGL fails completely due to browser blocking or absence, it can't render
-    return "none";
-  }
-
-  return score >= 2 ? "low" : "high";
+function mapGPUTierToDeviceTier(result: TierResult): DeviceTier {
+  if (result.type === "WEBGL_UNSUPPORTED") return "none";
+  return result.tier >= 2 ? "high" : "low";
 }
 
 /**
  * Returns the device performance tier for the current session.
  *
- * - Initialises as "high" so capable devices never see a downgraded first frame.
- * - The useEffect resolves synchronously on the next microtask tick, well before
- *   the R3F canvas becomes visible (which waits for progress === 100 + GSAP).
+ * - Initialises as "high" so capable devices never see a downgraded first
+ *   frame — the GPU benchmark lookup below resolves well before the R3F
+ *   canvas becomes visible (which waits on its own readiness gates).
+ * - A `DEBUG_DEVICE_TIER` localStorage override (set via DeviceDebugMenu)
+ *   always takes priority over the detected tier.
  */
 export function useDeviceTier(): DeviceTier {
   const [tier, setTier] = useState<DeviceTier>("high");
 
   useEffect(() => {
-    const updateTier = () => {
+    let cancelled = false;
+
+    const applyOverrideOrDetect = () => {
       const override = localStorage.getItem("DEBUG_DEVICE_TIER") as DeviceTier | null;
       if (override && ["low", "high", "none"].includes(override)) {
         setTier(override);
-      } else {
-        setTier(computeDeviceTier());
+        return;
       }
+
+      getSharedGPUTier().then((result) => {
+        if (cancelled) return;
+        // Re-check the override in case it was set while the (shared,
+        // possibly already-resolved) GPU lookup was in flight.
+        const latestOverride = localStorage.getItem("DEBUG_DEVICE_TIER") as DeviceTier | null;
+        if (latestOverride && ["low", "high", "none"].includes(latestOverride)) {
+          setTier(latestOverride);
+        } else {
+          setTier(mapGPUTierToDeviceTier(result));
+        }
+      });
     };
 
-    updateTier();
+    applyOverrideOrDetect();
 
-    window.addEventListener("deviceTierChange", updateTier);
-    return () => window.removeEventListener("deviceTierChange", updateTier);
+    window.addEventListener("deviceTierChange", applyOverrideOrDetect);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("deviceTierChange", applyOverrideOrDetect);
+    };
   }, []);
 
   return tier;

@@ -2,6 +2,12 @@
 
 import { useEffect } from "react";
 import Lenis from "lenis";
+import gsap from "gsap";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
+
+if (typeof window !== "undefined") {
+  gsap.registerPlugin(ScrollTrigger);
+}
 
 export default function SmoothScroll({
   children,
@@ -28,16 +34,40 @@ export default function SmoothScroll({
       infinite: false,
     });
 
-    let rafId: number;
-    function raf(time: number) {
-      lenis.raf(time);
-      rafId = requestAnimationFrame(raf);
-    }
+    // Every section on the page (Header, WorkSection, ServiceSection,
+    // Footer, ContactSection, AtmosphereSection) registers its own
+    // ScrollTrigger instance. Previously, Lenis ran on its own private
+    // requestAnimationFrame loop while ScrollTrigger read the native
+    // scroll position on GSAP's separate ticker — two independent
+    // clocks racing each other every frame. That's what produced the
+    // "snappy"/stutter feel while swiping, especially on browsers that
+    // schedule rAF or scroll events slightly differently than Safari's
+    // default WebKit path.
+    //
+    // The fix (straight from GSAP's own Lenis integration guide): drive
+    // Lenis off GSAP's ticker instead of its own rAF loop, and tell
+    // ScrollTrigger to recompute on every Lenis scroll tick. This keeps
+    // both perfectly in lockstep on a single clock.
+    lenis.on("scroll", ScrollTrigger.update);
 
-    rafId = requestAnimationFrame(raf);
+    const tickerUpdate = (time: number) => {
+      // GSAP's ticker time is in seconds; Lenis expects milliseconds.
+      lenis.raf(time * 1000);
+    };
+    gsap.ticker.add(tickerUpdate);
+
+    // GSAP's ticker normally tries to "catch up" after a long stall
+    // (e.g. a tab backgrounded, or a slow device hitching) by playing
+    // animations faster than real-time for a moment. Combined with a
+    // Lenis-driven scroll, that catch-up behavior is exactly what reads
+    // as a jarring "snap". Disabling lag smoothing means a stall is
+    // just a stall — scroll continues at normal speed once the browser
+    // catches up, instead of visibly lurching forward.
+    gsap.ticker.lagSmoothing(0);
 
     return () => {
-      cancelAnimationFrame(rafId);
+      gsap.ticker.remove(tickerUpdate);
+      lenis.off("scroll", ScrollTrigger.update);
       lenis.destroy();
     };
   }, []);

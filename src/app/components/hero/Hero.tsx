@@ -122,10 +122,7 @@ function StaticTitleWordmark({ className = "" }: { className?: string }) {
     <div
       className={`absolute inset-0 flex items-end justify-center pb-[10vh] pointer-events-none ${className}`}
     >
-      <h1
-        className="text-[#c8d8d8] text-[23vw] leading-none opacity-90 tracking-tighter"
-        style={{ fontFamily: "Editorial New, serif" }}
-      >
+      <h1 className="font-editorial text-[#c8d8d8] text-[23vw] leading-none opacity-90 tracking-tighter">
         talyawy
       </h1>
     </div>
@@ -295,6 +292,50 @@ export default function Hero() {
     forceStartAnimation();
   }, [forceStartAnimation]);
 
+  // The 1.2s safety-net timeout above can force the header/wave/subtext
+  // reveal to start before the liquid-glass text has actually finished
+  // loading (slow font fetch, cold cache, first-visit incognito). When
+  // that happens, the main timeline's text-reveal step is skipped
+  // entirely (materialRef/textGroupRef were still null at the time), and
+  // because the timeline only ever runs once, the text would otherwise
+  // stay permanently invisible — the "wave shows up but talyawy never
+  // does" bug. This gives the text its own standalone catch-up reveal
+  // for exactly that late-arrival case, so it always eventually appears
+  // instead of being silently dropped.
+  const textCaughtUpRef = useRef(false);
+
+  const tryCatchUpTextReveal = useCallback(() => {
+    // Only relevant once the main timeline has already played without the
+    // text — if it hasn't played yet, tryStartAnimation's normal path
+    // will include the text reveal as usual.
+    if (!hasPlayedRef.current) return;
+    if (textCaughtUpRef.current) return;
+    if (!materialRef.current || !textGroupRef.current) return;
+
+    textCaughtUpRef.current = true;
+
+    const mat = materialRef.current;
+    const group = textGroupRef.current;
+
+    if (isLowTier) {
+      mat.opacity = 1;
+      mat.roughness = 0.5;
+      group.position.y = 0;
+    } else {
+      gsap.fromTo(
+        group.position,
+        { y: -1 },
+        { y: 0, duration: 1.2, ease: "power2.out" }
+      );
+      gsap.to(mat, {
+        opacity: 1,
+        roughness: 0.5,
+        duration: 1.2,
+        ease: "power2.out",
+      });
+    }
+  }, [isLowTier]);
+
   // Safety-net: poll frequently in case a ref callback was missed, and force
   // a start well before the reveal becomes visibly slow — see the constant
   // comments above for why this window is short rather than 5s.
@@ -351,8 +392,9 @@ export default function Hero() {
     (mat: THREE.MeshPhysicalMaterial) => {
       materialRef.current = mat;
       tryStartAnimation();
+      tryCatchUpTextReveal();
     },
-    [tryStartAnimation]
+    [tryStartAnimation, tryCatchUpTextReveal]
   );
 
   // Ref callbacks for 3D groups — called when Suspense resolves and groups mount.
@@ -369,9 +411,12 @@ export default function Hero() {
   const textGroupRefCallback = useCallback(
     (node: THREE.Group | null) => {
       textGroupRef.current = node;
-      if (node) tryStartAnimation();
+      if (node) {
+        tryStartAnimation();
+        tryCatchUpTextReveal();
+      }
     },
-    [tryStartAnimation]
+    [tryStartAnimation, tryCatchUpTextReveal]
   );
 
   const handleTextRenderError = useCallback(() => {
