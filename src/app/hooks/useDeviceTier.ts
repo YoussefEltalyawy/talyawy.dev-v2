@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { getGPUTier, TierResult } from "detect-gpu";
 
-export type DeviceTier = "low" | "high" | "none";
+export type DeviceTier = "low" | "high" | "none" | "pending";
 
 // Self-hosted copy of detect-gpu's benchmark JSON (see public/gpu-benchmarks)
 // instead of the package's default of fetching from unpkg at runtime. Keeps
@@ -55,14 +55,14 @@ function mapGPUTierToDeviceTier(result: TierResult): DeviceTier {
 /**
  * Returns the device performance tier for the current session.
  *
- * - Initialises as "high" so capable devices never see a downgraded first
- *   frame — the GPU benchmark lookup below resolves well before the R3F
- *   canvas becomes visible (which waits on its own readiness gates).
+ * - Initialises as "pending" so the loading screen holds until the GPU
+ *   benchmark lookup below resolves, preventing devices from seeing a
+ *   downgraded first frame or a glitchy mid-load switch.
  * - A `DEBUG_DEVICE_TIER` localStorage override (set via DeviceDebugMenu)
  *   always takes priority over the detected tier.
  */
 export function useDeviceTier(): DeviceTier {
-  const [tier, setTier] = useState<DeviceTier>("high");
+  const [tier, setTier] = useState<DeviceTier>("pending");
 
   useEffect(() => {
     let cancelled = false;

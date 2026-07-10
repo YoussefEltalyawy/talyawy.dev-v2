@@ -285,6 +285,7 @@ export default function Hero() {
 
   const tryStartAnimation = useCallback(() => {
     // Guard: only fire once, and only when every piece is ready
+    if (tier === "pending") return;
     if (hasPlayedRef.current) return;
     if (
       !materialRef.current ||
@@ -295,7 +296,7 @@ export default function Hero() {
       return;
 
     forceStartAnimation();
-  }, [forceStartAnimation]);
+  }, [tier, forceStartAnimation]);
 
   // The 1.2s safety-net timeout above can force the header/wave/subtext
   // reveal to start before the liquid-glass text has actually finished
@@ -311,6 +312,7 @@ export default function Hero() {
     // Only relevant once the main timeline has already played without the
     // text — if it hasn't played yet, tryStartAnimation's normal path
     // will include the text reveal as usual.
+    if (tier === "pending") return;
     if (!hasPlayedRef.current) return;
     if (textCaughtUpRef.current) return;
     if (!materialRef.current || !textGroupRef.current) return;
@@ -337,12 +339,14 @@ export default function Hero() {
         ease: "power2.out",
       });
     }
-  }, [isLowTier]);
+  }, [tier, isLowTier]);
 
   // Safety-net: poll frequently in case a ref callback was missed, and force
   // a start well before the reveal becomes visibly slow — see the constant
   // comments above for why this window is short rather than 5s.
   useEffect(() => {
+    if (tier === "pending") return;
+
     const fallbackTimeout = setTimeout(() => {
       if (!hasPlayedRef.current) {
         forceStartAnimation();
@@ -365,20 +369,22 @@ export default function Hero() {
         safetyIntervalRef.current = null;
       }
     };
-  }, [tryStartAnimation, forceStartAnimation]);
+  }, [tier, tryStartAnimation, forceStartAnimation]);
 
   // Belt-and-suspenders: if the 3D title still isn't up after a generous
   // grace period (font fetch stalled, a thrown render error caught by the
   // ErrorBoundary below, or any other silent failure), swap in the static
   // CSS wordmark so "talyawy" is never permanently missing from the hero.
   useEffect(() => {
+    if (tier === "pending") return;
+
     const id = setTimeout(() => {
       if (!textGroupRef.current || !materialRef.current) {
         setShowTitleFallback(true);
       }
     }, TITLE_FALLBACK_GRACE_MS);
     return () => clearTimeout(id);
-  }, []);
+  }, [tier]);
 
   // Cleanup the timeline on unmount
   useEffect(() => {
@@ -427,6 +433,15 @@ export default function Hero() {
   }, []);
 
   const isWebGLDisabled = tier === "none" || isContextLost;
+
+  if (tier === "pending") {
+    return (
+      <div
+        className="relative w-full h-[100svh] overflow-hidden bg-black"
+        style={{ pointerEvents: "none" }}
+      />
+    );
+  }
 
   if (isWebGLDisabled) {
     return (
