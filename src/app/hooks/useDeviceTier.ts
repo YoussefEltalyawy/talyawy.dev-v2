@@ -39,6 +39,16 @@ function getSharedGPUTier(): Promise<TierResult> {
  */
 function mapGPUTierToDeviceTier(result: TierResult): DeviceTier {
   if (result.type === "WEBGL_UNSUPPORTED") return "none";
+
+  // A "tier 2" benchmark score (30-59fps on a basic test) might be fine for
+  // desktop, but on mobile devices it translates to heavy lag when running
+  // complex multi-pass FBO shaders (ShaderGradient + MeshTransmissionMaterial)
+  // due to thermal throttling and high screen resolutions.
+  // We require a solid tier 3 (60+ fps) for mobile devices to get the shader.
+  if (result.isMobile) {
+    return result.tier >= 3 ? "high" : "low";
+  }
+
   return result.tier >= 2 ? "high" : "low";
 }
 

@@ -530,7 +530,7 @@ export default function Hero() {
             });
           }}
           style={{ pointerEvents: "none" }}
-          dpr={[1, 2]}
+          dpr={isMobile ? [1, 1.5] : [1, 2]}
           camera={{
             position: [0, 0, 3.8],
             fov: 45,
