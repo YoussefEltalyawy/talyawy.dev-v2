@@ -3,7 +3,7 @@
 import { MeshTransmissionMaterial, Text3D } from "@react-three/drei";
 import { useThree } from "@react-three/fiber";
 
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 
 type Props = {
@@ -19,9 +19,38 @@ export default function LiquidGlassText({
   onMaterialReady,
   isLowTier = false,
 }: Props) {
-  const viewport = useThree((state) => state.viewport);
-  const size = useThree((state) => state.size);
+  const liveViewport = useThree((state) => state.viewport);
+  const liveSize = useThree((state) => state.size);
   const invalidate = useThree((state) => state.invalidate);
+
+  // Mobile browsers (iOS Safari, Chrome for Android) show/hide their
+  // address bar *while the page scrolls*, which changes the actual
+  // rendered viewport/canvas size for a moment even though the CSS
+  // layout (100svh) is designed to stay put. R3F recomputes `viewport`
+  // and `size` from that live rendered size on every one of those
+  // events, and since this text's Y position is derived directly from
+  // them, using the live values here made the text visibly jump
+  // mid-scroll. Instead we only accept a new size once it's held steady
+  // for a short beat, so a toggle-then-settle from the browser chrome
+  // never produces a snap — a genuine resize (rotation, real window
+  // resize) still lands, just ~200ms later, which reads as instant.
+  const [viewport, setViewport] = useState({
+    width: liveViewport.width,
+    height: liveViewport.height,
+  });
+  const [size, setSize] = useState({ height: liveSize.height });
+  const pendingRef = useRef({ viewport, size });
+  useEffect(() => {
+    pendingRef.current = {
+      viewport: { width: liveViewport.width, height: liveViewport.height },
+      size: { height: liveSize.height },
+    };
+    const id = setTimeout(() => {
+      setViewport(pendingRef.current.viewport);
+      setSize(pendingRef.current.size);
+    }, 220);
+    return () => clearTimeout(id);
+  }, [liveViewport.width, liveViewport.height, liveSize.height]);
 
   // Scale the text to fit the viewport proportionally
   const targetScale = Math.min(

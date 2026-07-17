@@ -144,27 +144,59 @@ export default function DitherHandCanvas({
   useEffect(() => {
     if (isMobileOrTablet || !mounted) return;
 
+    let cancelled = false;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    let retryCount = 0;
+    const MAX_RETRIES = 3;
+
     const el = document.createElement("video");
-    el.src = videoSrc;
     el.muted = true;
     el.loop = false;
     el.playsInline = true;
-    el.crossOrigin = "anonymous";
     el.preload = "auto";
+    // Same-origin asset — no CORS mode needed, and requesting one here
+    // risked a separate, uncached fetch (and the odd silent failure)
+    // depending on how the file was previously requested/cached.
     videoRef.current = el;
 
+    // Some browsers (notably Safari) are unreliable about firing load
+    // events, or even fetching the resource at all, for a <video>
+    // that's never actually attached to the document — so it's kept in
+    // the DOM (visually hidden) instead of purely in memory.
+    el.style.position = "fixed";
+    el.style.width = "0";
+    el.style.height = "0";
+    el.style.opacity = "0";
+    el.style.pointerEvents = "none";
+    document.body.appendChild(el);
+
     const handleLoaded = () => {
+      if (cancelled) return;
       setVideo(el);
       setReady(true);
     };
 
+    const attemptLoad = () => {
+      el.src = videoSrc;
+      el.load();
+    };
+
     const handleError = () => {
-      // Swallow load errors — the UI simply keeps showing the wave
-      // backdrop underneath rather than a broken canvas.
+      if (cancelled) return;
+      // A single failed request (a network hiccup, a mid-flight
+      // navigation, a cold CDN edge) used to be swallowed permanently,
+      // leaving the section blank for the rest of the session. Retry a
+      // few times with a short backoff before actually giving up.
+      if (retryCount >= MAX_RETRIES) return;
+      retryCount += 1;
+      retryTimer = setTimeout(attemptLoad, 500 * retryCount);
     };
 
     el.addEventListener("loadeddata", handleLoaded);
+    el.addEventListener("canplaythrough", handleLoaded);
     el.addEventListener("error", handleError);
+
+    attemptLoad();
 
     // If video is already cached/loaded, readyState will be >= 2 (HAVE_CURRENT_DATA)
     if (el.readyState >= 2) {
@@ -172,10 +204,14 @@ export default function DitherHandCanvas({
     }
 
     return () => {
+      cancelled = true;
+      if (retryTimer) clearTimeout(retryTimer);
       el.removeEventListener("loadeddata", handleLoaded);
+      el.removeEventListener("canplaythrough", handleLoaded);
       el.removeEventListener("error", handleError);
       el.pause();
       el.src = "";
+      el.remove();
       videoRef.current = null;
     };
   }, [videoSrc, isMobileOrTablet, mounted]);
@@ -276,7 +312,15 @@ export default function DitherHandCanvas({
           muted
           playsInline
           loop={false}
+          preload="auto"
           onLoadedData={() => setReady(true)}
+          onError={(e) => {
+            const el = e.currentTarget;
+            const retries = Number(el.dataset.retries || "0");
+            if (retries >= 3) return;
+            el.dataset.retries = String(retries + 1);
+            setTimeout(() => el.load(), 500 * (retries + 1));
+          }}
           style={{
             width: "100%",
             height: "100%",

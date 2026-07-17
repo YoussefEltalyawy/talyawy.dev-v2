@@ -65,10 +65,22 @@ export default function SmoothScroll({
     // catches up, instead of visibly lurching forward.
     gsap.ticker.lagSmoothing(0);
 
+    // The loading screen locks the page's own scroll/touch handling
+    // while it's up, but Lenis runs its own independent scroll loop —
+    // without also pausing it here, a wheel/touch input during loading
+    // would still move Lenis's virtual scroll position, so the page
+    // jumps to wherever that ended up the instant the overlay clears.
+    const handleLockStart = () => lenis.stop();
+    const handleLockEnd = () => lenis.start();
+    window.addEventListener("scrolllock:start", handleLockStart);
+    window.addEventListener("scrolllock:end", handleLockEnd);
+
     return () => {
       gsap.ticker.remove(tickerUpdate);
       lenis.off("scroll", ScrollTrigger.update);
       lenis.destroy();
+      window.removeEventListener("scrolllock:start", handleLockStart);
+      window.removeEventListener("scrolllock:end", handleLockEnd);
     };
   }, []);
 

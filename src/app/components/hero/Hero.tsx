@@ -156,6 +156,27 @@ export default function Hero() {
   const timelineRef = useRef<gsap.core.Timeline | null>(null);
   const safetyIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const textCaughtUpRef = useRef(false);
+  // Guards the "hero:ready" signal so it only ever fires once, and only
+  // once the content that would otherwise be a black hole is actually
+  // on screen (see signalHeroReady below).
+  const heroReadySignaledRef = useRef(false);
+
+  // The loading screen listens for this to know when it's safe to fade
+  // itself out. Previously this fired the instant the reveal *timeline
+  // started* (still fully transparent), which let the loading screen's
+  // own 500ms fade-out finish well before the hero's slower 0.8-1.5s
+  // reveal did — exposing the hero's plain black background for the gap
+  // in between. Firing it only once the header/wave/text are actually
+  // visible (or, on the safety-net path, once we know the title has a
+  // fallback in place) means the loading screen only starts disappearing
+  // once there's really something to hand off to underneath it.
+  const signalHeroReady = useCallback(() => {
+    if (heroReadySignaledRef.current) return;
+    heroReadySignaledRef.current = true;
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event("hero:ready"));
+    }
+  }, []);
 
   useEffect(() => {
     const handleResize = () => setIsMobile(window.innerWidth < 768);
@@ -182,13 +203,6 @@ export default function Hero() {
     if (safetyIntervalRef.current) {
       clearInterval(safetyIntervalRef.current);
       safetyIntervalRef.current = null;
-    }
-
-    // Tell the loading screen the hero is about to reveal itself — this
-    // is the same readiness gate the hero uses internally, so the
-    // overlay fades at the exact right moment rather than on a guess.
-    if (typeof window !== "undefined") {
-      window.dispatchEvent(new Event("hero:ready"));
     }
 
     const tl = gsap.timeline({
@@ -220,6 +234,19 @@ export default function Hero() {
           "-=0.2"
         );
       }
+      // This is the moment the loading screen should start handing off:
+      // the canvas (what's covering the hero's plain black background)
+      // has just begun fading in. Signaling here — rather than at the
+      // very start of the timeline, or waiting for the whole reveal to
+      // finish — means the loading screen's own fade-out overlaps with
+      // the canvas becoming visible instead of racing ahead of it, so
+      // there's no black gap, while the rest of the intro (wave, text,
+      // subtext) keeps animating in on screen exactly as before.
+      tl.call(signalHeroReady, undefined, "<");
+    } else {
+      // No-WebGL / errored path: nothing here will fade in on its own,
+      // so there's nothing to wait on.
+      signalHeroReady();
     }
 
     // Step 3: Wave Shader
@@ -281,7 +308,7 @@ export default function Hero() {
         "-=0.5"
       );
     }
-  }, [isLowTier]);
+  }, [isLowTier, signalHeroReady]);
 
   const tryStartAnimation = useCallback(() => {
     // Guard: only fire once, and only when every piece is ready
@@ -326,6 +353,7 @@ export default function Hero() {
       mat.opacity = 1;
       mat.roughness = 0.5;
       group.position.y = 0;
+      signalHeroReady();
     } else {
       gsap.fromTo(
         group.position,
@@ -337,9 +365,10 @@ export default function Hero() {
         roughness: 0.5,
         duration: 1.2,
         ease: "power2.out",
+        onComplete: signalHeroReady,
       });
     }
-  }, [tier, isLowTier]);
+  }, [tier, isLowTier, signalHeroReady]);
 
   // Safety-net: poll frequently in case a ref callback was missed, and force
   // a start well before the reveal becomes visibly slow — see the constant
@@ -381,10 +410,15 @@ export default function Hero() {
     const id = setTimeout(() => {
       if (!textGroupRef.current || !materialRef.current) {
         setShowTitleFallback(true);
+        // The fallback wordmark still needs its own 600ms fade-in
+        // (see the `animate-[fadeIn_...]` class below) before it's
+        // actually visible — signal once that's had time to finish
+        // rather than the instant it starts rendering.
+        setTimeout(signalHeroReady, 650);
       }
     }, TITLE_FALLBACK_GRACE_MS);
     return () => clearTimeout(id);
-  }, [tier]);
+  }, [tier, signalHeroReady]);
 
   // Cleanup the timeline on unmount
   useEffect(() => {
@@ -430,9 +464,17 @@ export default function Hero() {
 
   const handleTextRenderError = useCallback(() => {
     setShowTitleFallback(true);
-  }, []);
+    setTimeout(signalHeroReady, 650);
+  }, [signalHeroReady]);
 
   const isWebGLDisabled = tier === "none" || isContextLost;
+
+  // The no-WebGL fallback below is plain HTML/CSS with no opacity/fade
+  // gating at all — it's fully visible the instant it renders, so there's
+  // nothing to wait on before telling the loading screen it can go.
+  useEffect(() => {
+    if (isWebGLDisabled) signalHeroReady();
+  }, [isWebGLDisabled, signalHeroReady]);
 
   if (tier === "pending") {
     return (

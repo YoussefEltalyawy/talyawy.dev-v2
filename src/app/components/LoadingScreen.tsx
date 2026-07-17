@@ -53,6 +53,38 @@ export default function LoadingScreen() {
       "(prefers-reduced-motion: reduce)"
     ).matches;
 
+    // Lock scrolling/touch while the overlay is up. Without this, a
+    // wheel/touch scroll during loading still moves the page underneath
+    // the overlay (Lenis and native scroll both keep listening), which
+    // is invisible at the time but leaves scroll-linked animations
+    // (ScrollTrigger-driven reveals, the hero's own position math) in a
+    // state that doesn't match where the user actually is once the
+    // overlay clears — reading as random jumps right after load.
+    const root = document.documentElement;
+    const previousHtmlOverflow = root.style.overflow;
+    const previousBodyOverflow = document.body.style.overflow;
+    const previousHtmlTouchAction = root.style.touchAction;
+    root.style.overflow = "hidden";
+    document.body.style.overflow = "hidden";
+    root.style.touchAction = "none";
+
+    const preventTouchMove = (e: TouchEvent) => {
+      e.preventDefault();
+    };
+    window.addEventListener("touchmove", preventTouchMove, { passive: false });
+
+    // Tell SmoothScroll's Lenis instance to pause too, so its own
+    // rAF-driven scroll doesn't fight the lock above.
+    window.dispatchEvent(new Event("scrolllock:start"));
+
+    const unlockScroll = () => {
+      root.style.overflow = previousHtmlOverflow;
+      document.body.style.overflow = previousBodyOverflow;
+      root.style.touchAction = previousHtmlTouchAction;
+      window.removeEventListener("touchmove", preventTouchMove);
+      window.dispatchEvent(new Event("scrolllock:end"));
+    };
+
     let progressTimer: ReturnType<typeof setInterval> | null = null;
     let statusTimer: ReturnType<typeof setInterval> | null = null;
     let holdTimer: ReturnType<typeof setTimeout> | null = null;
@@ -85,7 +117,10 @@ export default function LoadingScreen() {
       setProgress(100);
       holdTimer = setTimeout(() => {
         setFading(true);
-        fadeTimer = setTimeout(() => setRemoved(true), FADE_MS);
+        fadeTimer = setTimeout(() => {
+          setRemoved(true);
+          unlockScroll();
+        }, FADE_MS);
       }, HOLD_AT_100_MS);
     };
 
@@ -105,11 +140,12 @@ export default function LoadingScreen() {
       fontsReadyRef.current = true;
     }
 
-    // Signal 2: the hero's own intro timeline has actually started —
-    // dispatched from Hero.tsx the moment its readiness checks (or its
-    // own internal safety-net timeout) resolve. This is the same gate
-    // the hero uses to reveal itself, so the loading screen hands off
-    // to it at the exact right moment instead of guessing.
+    // Signal 2: the hero's content (header, wave/text, or its no-WebGL
+    // fallback) has actually become visible — dispatched from Hero.tsx
+    // once whichever reveal path it took has finished, not the instant
+    // it starts. That's what lets this overlay's fade-out and the
+    // hero's own fade-in meet in the middle instead of leaving a gap of
+    // plain black between "loading screen gone" and "hero visible".
     const onHeroReady = () => {
       heroReadyRef.current = true;
       checkReady();
@@ -126,6 +162,7 @@ export default function LoadingScreen() {
       if (fadeTimer) clearTimeout(fadeTimer);
       if (maxWaitTimer) clearTimeout(maxWaitTimer);
       window.removeEventListener("hero:ready", onHeroReady);
+      if (!doneRef.current) unlockScroll();
     };
   }, []);
 
