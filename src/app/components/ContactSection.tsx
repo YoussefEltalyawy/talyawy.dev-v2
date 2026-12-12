@@ -5,6 +5,7 @@ import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useGSAP } from "@gsap/react";
 import dynamic from "next/dynamic";
+import NoiseOverlay from "./NoiseOverlay";
 
 // This section sits below the fold and is the only consumer of
 // @react-three/postprocessing (Bloom) plus a second, independent
@@ -143,16 +144,8 @@ export default function ContactSection() {
         </div>
       </div>
 
-      {/* Noise overlay, matching the rest of the site (now overlays the canvas and content) */}
-      <div
-        aria-hidden
-        className="absolute inset-0 pointer-events-none opacity-[0.06] z-20"
-        style={{
-          backgroundImage: "url('/noise.webp')",
-          backgroundRepeat: "repeat",
-          backgroundSize: "120px",
-        }}
-      />
+      {/* Noise overlay, matching the rest of the site */}
+      <NoiseOverlay className="opacity-[0.06] z-20" />
     </section>
   );
 }

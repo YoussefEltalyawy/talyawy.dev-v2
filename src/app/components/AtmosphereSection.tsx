@@ -6,6 +6,7 @@ import SplitType from "split-type";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useGSAP } from "@gsap/react";
 import AtmosphereField from "./AtmosphereField";
+import { useMediaQuery } from "@/app/hooks/useMediaQuery";
 
 if (typeof window !== "undefined") {
     gsap.registerPlugin(ScrollTrigger);
@@ -21,7 +22,7 @@ export default function AtmosphereSection() {
     const lastMousePosRef = useRef({ x: -1000, y: -1000 });
     const pointerMovedRef = useRef(false);
     const rafIdRef = useRef<number | null>(null);
-    const [hasPointer, setHasPointer] = useState(false);
+    const hasPointer = useMediaQuery("(pointer: fine)");
     const [isVisible, setIsVisible] = useState(true);
 
     // Animation state refs
@@ -33,27 +34,34 @@ export default function AtmosphereSection() {
     const lastTimestampRef = useRef<number | null>(null);
 
     useEffect(() => {
-        if (typeof window !== "undefined") {
-            setHasPointer(window.matchMedia("(pointer: fine)").matches);
-
-            const handleOrientation = (e: DeviceOrientationEvent) => {
-                if (e.gamma !== null && e.beta !== null) {
-                    const x = gsap.utils.clamp(-1, 1, e.gamma / 45);
-                    const y = gsap.utils.clamp(-1, 1, (e.beta - 45) / 45);
-                    gyroRef.current = { x, y };
-                }
-            };
-            window.addEventListener("deviceorientation", handleOrientation);
-            return () =>
-                window.removeEventListener(
-                    "deviceorientation",
-                    handleOrientation,
-                );
-        }
+        const handleOrientation = (e: DeviceOrientationEvent) => {
+            if (e.gamma !== null && e.beta !== null) {
+                const x = gsap.utils.clamp(-1, 1, e.gamma / 45);
+                const y = gsap.utils.clamp(-1, 1, (e.beta - 45) / 45);
+                gyroRef.current = { x, y };
+            }
+        };
+        window.addEventListener("deviceorientation", handleOrientation);
+        return () =>
+            window.removeEventListener("deviceorientation", handleOrientation);
     }, []);
 
-    const updateShimmer = useCallback(
-        (timestamp: number) => {
+    useEffect(() => {
+        if (!containerRef.current) return;
+        const observer = new IntersectionObserver(
+            ([entry]) => setIsVisible(entry.isIntersecting),
+            { rootMargin: "200px" }, // Keep animating slightly before/after it's in view
+        );
+        observer.observe(containerRef.current);
+        return () => observer.disconnect();
+    }, []);
+
+    useEffect(() => {
+        if (!isVisible) return;
+
+        lastTimestampRef.current = null;
+
+        const updateShimmer = (timestamp: number) => {
             const container = outlineTextRef.current;
             const maskRect = shimmerMaskRectRef.current;
             const group = shimmerGroupRef.current;
@@ -84,34 +92,39 @@ export default function AtmosphereSection() {
                         if (withinX && withinY) {
                             targetHover = 1;
                             if (lastMousePosRef.current.x !== -1000) {
-                                mouseDeltaX = (mousePosRef.current.x - lastMousePosRef.current.x) / rect.width;
+                                mouseDeltaX =
+                                    (mousePosRef.current.x -
+                                        lastMousePosRef.current.x) /
+                                    rect.width;
                             }
                         }
                     }
-                    
+
                     lastMousePosRef.current.x = mousePosRef.current.x;
                     lastMousePosRef.current.y = mousePosRef.current.y;
 
                     // 2. Smooth Easing for Hover State
                     const hoverEase = 1 - Math.pow(0.05, deltaSeconds);
-                    hoverBoostRef.current += (targetHover - hoverBoostRef.current) * hoverEase;
+                    hoverBoostRef.current +=
+                        (targetHover - hoverBoostRef.current) * hoverEase;
 
                     // 3. Continuous automatic sweep + Mouse Scrubbing
                     const sweepSpeed = 0.35; // Base automatic speed
                     const mouseScrub = mouseDeltaX * targetHover * 2.0; // Mouse pushes the light
-                    
-                    timeRef.current += (deltaSeconds * sweepSpeed) + mouseScrub;
+
+                    timeRef.current += deltaSeconds * sweepSpeed + mouseScrub;
 
                     // Safe modulo for looping between 0 and 2.0 (covers -1.0 to 1.0 range)
                     const loopMax = 2.0;
-                    timeRef.current = ((timeRef.current % loopMax) + loopMax) % loopMax;
+                    timeRef.current =
+                        ((timeRef.current % loopMax) + loopMax) % loopMax;
 
-                    let targetTX = timeRef.current - 1.0; // Maps 0..2.0 to -1.0..1.0
+                    const targetTX = timeRef.current - 1.0; // Maps 0..2.0 to -1.0..1.0
 
                     // 4. Ease the actual gradient transform towards the target
                     const posEase = 1 - Math.pow(0.001, deltaSeconds);
                     const diff = targetTX - currentTXRef.current;
-                    
+
                     // Detect wrap-around and snap currentTXRef directly without rewind ease
                     if (Math.abs(diff) > 1.0) {
                         currentTXRef.current = targetTX;
@@ -165,35 +178,17 @@ export default function AtmosphereSection() {
             }
 
             rafIdRef.current = requestAnimationFrame(updateShimmer);
-        },
-        [hasPointer],
-    );
+        };
 
-    useEffect(() => {
-        if (!containerRef.current) return;
-        const observer = new IntersectionObserver(
-            ([entry]) => setIsVisible(entry.isIntersecting),
-            { rootMargin: "200px" } // Keep animating slightly before/after it's in view
-        );
-        observer.observe(containerRef.current);
-        return () => observer.disconnect();
-    }, []);
+        rafIdRef.current = requestAnimationFrame(updateShimmer);
 
-    useEffect(() => {
-        if (isVisible) {
-            lastTimestampRef.current = null;
-            rafIdRef.current = requestAnimationFrame(updateShimmer);
-        } else if (rafIdRef.current) {
-            cancelAnimationFrame(rafIdRef.current);
-            rafIdRef.current = null;
-        }
         return () => {
             if (rafIdRef.current) {
                 cancelAnimationFrame(rafIdRef.current);
                 rafIdRef.current = null;
             }
         };
-    }, [isVisible, updateShimmer]);
+    }, [isVisible, hasPointer]);
 
     const handleMouseMove = useCallback((e: React.MouseEvent<HTMLElement>) => {
         mousePosRef.current = { x: e.clientX, y: e.clientY };

@@ -1,6 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
+import {
+  useIsClient,
+  useMediaQuery,
+  useReducedMotion,
+} from "@/app/hooks/useMediaQuery";
 
 // Density tiers, light → dense. Each tier holds a few characters of
 // similar visual weight, and the render loop cycles through them over
@@ -48,34 +53,13 @@ export default function AsciiWordmark({
 }) {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [reducedMotion, setReducedMotion] = useState(false);
-  const [mounted, setMounted] = useState(false);
-  const [isMobile, setIsMobile] = useState(false);
-  const [hasCursor, setHasCursor] = useState(false);
+  const mounted = useIsClient();
+  const reducedMotion = useReducedMotion();
+  const isMobile = useMediaQuery("(max-width: 768px)");
+  const hasCursor = useMediaQuery("(hover: hover) and (pointer: fine)");
   const mouseRef = useRef({ x: 0, y: 0, active: false });
   const smoothPointRef = useRef({ x: -9999, y: -9999 });
   const isVisibleRef = useRef(false);
-
-  useEffect(() => {
-    setMounted(true);
-    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
-    setReducedMotion(mq.matches);
-    const handler = (e: MediaQueryListEvent) => setReducedMotion(e.matches);
-    mq.addEventListener("change", handler);
-    
-    // Check for mobile devices and cursor support
-    const mobileMq = window.matchMedia("(max-width: 768px)");
-    setIsMobile(mobileMq.matches);
-    const mobileHandler = (e: MediaQueryListEvent) => setIsMobile(e.matches);
-    mobileMq.addEventListener("change", mobileHandler);
-    
-    setHasCursor("ontouchstart" in window ? false : true);
-    
-    return () => {
-      mq.removeEventListener("change", handler);
-      mobileMq.removeEventListener("change", mobileHandler);
-    };
-  }, []);
 
   useEffect(() => {
     if (!mounted) return;

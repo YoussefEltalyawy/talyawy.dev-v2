@@ -74,20 +74,16 @@ export default function LiquidGlassText({
   const baseOffset = 0.35;
   const yPos = -viewport.height / 2 + baseOffset + textHalfHeight + safeGapWorld;
 
-  // Clipping plane for the "invisible line" reveal
+  // Clipping plane placed below the text's final position (and its refraction
+  // bleeding) so no line is visible once the reveal animation finishes.
   const clipPlane = useMemo(
-    () => new THREE.Plane(new THREE.Vector3(0, 1, 0), 0),
-    [],
+    () =>
+      new THREE.Plane(
+        new THREE.Vector3(0, 1, 0),
+        -(yPos - targetScale * 0.85),
+      ),
+    [yPos, targetScale],
   );
-
-  useEffect(() => {
-    // We place the clipping plane relative to the text's final position.
-    // The text's bottom edge is roughly at yPos - targetScale * 0.5.
-    // By placing the plane at yPos - targetScale * 0.85, it sits comfortably below the text
-    // (and its refraction bleeding) so no line is visible once the animation finishes.
-    // During the animation, the text starts at y = -1, pushing it well below this plane.
-    clipPlane.constant = -(yPos - targetScale * 0.85);
-  }, [yPos, targetScale, clipPlane]);
 
   return (
     <Text3D

@@ -1,8 +1,9 @@
 // AtmosphereField.tsx
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { useDeviceTier } from "@/app/hooks/useDeviceTier"; // adjust path to match your project
+import { useEffect, useRef } from "react";
+import { useDeviceTier } from "@/app/hooks/useDeviceTier";
+import { useReducedMotion } from "@/app/hooks/useMediaQuery";
 
 const MOTE_COUNT_MIN = 18;
 const MOTE_COUNT_MAX = 42;
@@ -24,17 +25,9 @@ export default function AtmosphereField({
   const wrapperRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const tier = useDeviceTier();
-  const [reducedMotion, setReducedMotion] = useState(false);
+  const reducedMotion = useReducedMotion();
   const isVisibleRef = useRef(false);
   const mouseRef = useRef({ x: -9999, y: -9999, active: false });
-
-  useEffect(() => {
-    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
-    setReducedMotion(mq.matches);
-    const handler = (e: MediaQueryListEvent) => setReducedMotion(e.matches);
-    mq.addEventListener("change", handler);
-    return () => mq.removeEventListener("change", handler);
-  }, []);
 
   useEffect(() => {
     if (tier !== "high" || reducedMotion) return;
