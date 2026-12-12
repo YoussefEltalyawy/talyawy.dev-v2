@@ -18,6 +18,7 @@ const DITHER_COLORS: [string, string, string, string] = [
   "#3f6856",
   "#8adaaa",
 ];
+const DEFAULT_MOUSE = new THREE.Vector2(-1, -1);
 
 function DitherPlane({
   video,
@@ -48,10 +49,11 @@ function DitherPlane({
     };
   }, [texture]);
 
+  const videoWidth = ready ? video.videoWidth || 16 : 16;
+  const videoHeight = ready ? video.videoHeight || 9 : 9;
   const videoResolution = useMemo(
-    () => new THREE.Vector2(video.videoWidth || 16, video.videoHeight || 9),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [video, ready]
+    () => new THREE.Vector2(videoWidth, videoHeight),
+    [videoWidth, videoHeight]
   );
 
   const pixelation = tier === "low" ? 4 : 3;
@@ -63,7 +65,7 @@ function DitherPlane({
         size.height
       );
       // Smoothly lerp mouse position for a fluid cursor glow
-      const target = mouseRef.current ?? new THREE.Vector2(-1, -1);
+      const target = mouseRef.current ?? DEFAULT_MOUSE;
       smoothMouse.current.lerp(target, 0.08);
       materialRef.current.uniforms.uMouse.value.copy(smoothMouse.current);
     }
@@ -99,6 +101,7 @@ export default function DitherHandCanvas({
   const wrapperRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const mobileVideoRef = useRef<HTMLVideoElement | null>(null);
+  const mobileRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mouseUvRef = useRef(new THREE.Vector2(-1, -1));
   
   const tier = useDeviceTier();
@@ -257,6 +260,10 @@ export default function DitherHandCanvas({
     syncCanvas();
 
     return () => {
+      if (mobileRetryTimerRef.current) {
+        clearTimeout(mobileRetryTimerRef.current);
+        mobileRetryTimerRef.current = null;
+      }
       io.disconnect();
       canvasIo.disconnect();
       document.removeEventListener("visibilitychange", handleVisibility);
@@ -321,7 +328,12 @@ export default function DitherHandCanvas({
             const retries = Number(el.dataset.retries || "0");
             if (retries >= 3) return;
             el.dataset.retries = String(retries + 1);
-            setTimeout(() => el.load(), 500 * (retries + 1));
+            if (mobileRetryTimerRef.current) {
+              clearTimeout(mobileRetryTimerRef.current);
+            }
+            mobileRetryTimerRef.current = setTimeout(() => {
+              el.load();
+            }, 500 * (retries + 1));
           }}
           style={{
             width: "100%",

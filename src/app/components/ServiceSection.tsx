@@ -10,6 +10,8 @@ if (typeof window !== "undefined") {
   gsap.registerPlugin(ScrollTrigger);
 }
 
+const BG_PANELS = [0, 1, 2, 3, 4] as const;
+
 const services = [
   {
     id: "dev",
@@ -128,7 +130,7 @@ export default function ServicesSection() {
     >
       {/* ── Cream background ────────────────────────────────────────────────── */}
       <div className="absolute inset-0 flex pointer-events-none" aria-hidden>
-        {[...Array(5)].map((_, i) => (
+        {BG_PANELS.map((i) => (
           <div
             key={i}
             className="srv-bg-panel flex-1 h-full bg-[#e8ddd0] scale-x-[1.02]"
@@ -174,7 +176,10 @@ export default function ServicesSection() {
                   
                   {/* Active Serif */}
                   {/* Started at translate-y-[140%] to hide the deep italic descenders perfectly */}
-                  <span className="col-start-1 row-start-1 translate-y-[140%] font-editorial italic text-[#243323] [transform:translateZ(0)] transition-transform duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:translate-y-0 group-[.is-active]:translate-y-0">
+                  <span
+                    aria-hidden="true"
+                    className="col-start-1 row-start-1 translate-y-[140%] font-editorial italic text-[#243323] [transform:translateZ(0)] transition-transform duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:translate-y-0 group-[.is-active]:translate-y-0"
+                  >
                     {svc.emphasis}
                   </span>
                   
