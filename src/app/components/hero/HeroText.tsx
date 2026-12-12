@@ -21,6 +21,7 @@ export default function LiquidGlassText({
 }: Props) {
   const liveViewport = useThree((state) => state.viewport);
   const liveSize = useThree((state) => state.size);
+  const camera = useThree((state) => state.camera);
   const invalidate = useThree((state) => state.invalidate);
 
   // Mobile browsers (iOS Safari, Chrome for Android) show/hide their
@@ -52,12 +53,17 @@ export default function LiquidGlassText({
     return () => clearTimeout(id);
   }, [liveViewport.width, liveViewport.height, liveSize.height]);
 
+  // Keep at least 4% horizontal breathing room on each side so the first and
+  // last glyphs never clip at the viewport edge on any aspect ratio.
+  const MAX_VIEWPORT_WIDTH_RATIO = 0.92;
+
   // Scale the text to fit the viewport proportionally
   const targetScale = Math.min(
-    viewport.width * 0.23,
+    viewport.width * 0.2,
     viewport.height * 0.43,
     1.29,
   );
+  const bevelSize = Math.min(0.01, targetScale * 0.012);
 
   // Convert the exact pixel height of the Safari pill into 3D world units.
   const safeGapWorld =
@@ -90,8 +96,8 @@ export default function LiquidGlassText({
       height={targetScale * 0.005}
       curveSegments={isLowTier ? 8 : 32}
       bevelEnabled
-      bevelSize={0.01}
-      bevelThickness={0.01}
+      bevelSize={bevelSize}
+      bevelThickness={bevelSize}
       bevelSegments={isLowTier ? 3 : 12}
       letterSpacing={-0.02}
       position={[0, yPos, 0]}
@@ -100,6 +106,23 @@ export default function LiquidGlassText({
         // Native, instant centering directly on the geometry.
         // This permanently prevents any resizing glitches caused by wrapper components!
         self.geometry.center();
+        self.geometry.computeBoundingBox();
+        const box = self.geometry.boundingBox;
+        if (box) {
+          const meshWidth = box.max.x - box.min.x;
+          const frontZ = Math.max(Math.abs(box.min.z), Math.abs(box.max.z));
+          const cameraZ = camera.position.z;
+          const frustumWidthAtFront =
+            cameraZ > frontZ
+              ? viewport.width * ((cameraZ - frontZ) / cameraZ)
+              : viewport.width;
+          const maxAllowedWidth = frustumWidthAtFront * MAX_VIEWPORT_WIDTH_RATIO;
+          const fitScale =
+            meshWidth > maxAllowedWidth && meshWidth > 0
+              ? maxAllowedWidth / meshWidth
+              : 1;
+          self.scale.setScalar(fitScale);
+        }
         invalidate();
       }}
     >
