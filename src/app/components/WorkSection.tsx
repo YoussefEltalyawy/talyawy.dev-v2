@@ -3,7 +3,6 @@
 import {
     useCallback,
     useEffect,
-    useLayoutEffect,
     useMemo,
     useRef,
     useState,
@@ -44,7 +43,21 @@ export default function WorkSection() {
     // appears for projects whose video truly isn't ready / has failed.
     const [videoReady, setVideoReady] = useState<Record<string, boolean>>({});
     const [videoFailed, setVideoFailed] = useState<Record<string, boolean>>({});
-    const [isMobile, setIsMobile] = useState(false);
+    const [isMobile, setIsMobile] = useState<boolean | null>(null);
+    const [isNearViewport, setIsNearViewport] = useState(false);
+    const [warmedIds, setWarmedIds] = useState<Record<string, boolean>>(() => ({
+        [projects[0].id]: true,
+    }));
+
+    const videoRefs = useRef<Record<string, HTMLVideoElement | null>>({});
+    const isInViewportRef = useRef(false);
+    const prevActiveIdRef = useRef<string>(projects[0].id);
+    const prevIsMobileRef = useRef<boolean | null>(null);
+    const crossfadePauseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    const warmProject = useCallback((id: string) => {
+        setWarmedIds((prev) => (prev[id] ? prev : { ...prev, [id]: true }));
+    }, []);
 
     const tier = useDeviceTier();
 
@@ -72,43 +85,138 @@ export default function WorkSection() {
     const activeFailed = videoFailed[activeId] === true;
 
     // ── Responsive detection ─────────────────────────────────────────────────
+    // Resolve mobile vs desktop before attaching any video/poster src so
+    // mobile never fetches desktop showcase assets on initial render.
     useEffect(() => {
-        const handleResize = () => setIsMobile(window.innerWidth < 768);
-        handleResize();
-        window.addEventListener("resize", handleResize);
-        return () => window.removeEventListener("resize", handleResize);
+        const mq = window.matchMedia("(max-width: 767px)");
+        const update = () => setIsMobile(mq.matches);
+        update();
+        mq.addEventListener("change", update);
+        return () => mq.removeEventListener("change", update);
     }, []);
 
-    const fallbackSrc = isMobile
-        ? activeProject.mobileFallback
-        : activeProject.desktopFallback;
-    const videoSrc = isMobile
-        ? activeProject.mobileShowcase
-        : activeProject.desktopShowcase;
-
-    // Find the <video> for the active project and (re)play it. Because every
-    // project's <video> is mounted at all times, this is just a DOM lookup
-    // — no remount, no reload — so re-selecting a previously-watched project
-    // is instant.
+    // Reset readiness when crossing the mobile/desktop breakpoint so the new
+    // responsive source tracks load/error state cleanly.
     useEffect(() => {
-        if (!containerRef.current) return;
-        const v = containerRef.current.querySelector<HTMLVideoElement>(
-            `video[data-video-id="${activeId}"]`,
+        if (prevIsMobileRef.current !== null && prevIsMobileRef.current !== isMobile) {
+            setVideoReady({});
+            setVideoFailed({});
+        }
+        prevIsMobileRef.current = isMobile;
+    }, [isMobile]);
+
+    // Warm the section's media only once the user approaches Work.
+    useEffect(() => {
+        const el = containerRef.current;
+        if (!el || isNearViewport) return;
+        const io = new IntersectionObserver(
+            ([entry]) => {
+                if (entry.isIntersecting) {
+                    setIsNearViewport(true);
+                    io.disconnect();
+                }
+            },
+            { rootMargin: "600px 0px", threshold: 0 },
         );
-        if (!v) return;
-        // Always rewind so a quick swap doesn't keep playing the old frame
-        try {
-            v.currentTime = 0;
-        } catch {
-            /* some browsers throw if the video isn't loaded yet — safe to ignore */
+        io.observe(el);
+        return () => io.disconnect();
+    }, [isNearViewport]);
+
+    const fallbackSrc =
+        isMobile === null
+            ? null
+            : isMobile
+              ? activeProject.mobileFallback
+              : activeProject.desktopFallback;
+
+    // Sync video playback with active project, viewport visibility, and tab
+    // visibility. Pause outgoing videos once the 600ms crossfade completes,
+    // and pause everything immediately when offscreen or backgrounded.
+    useEffect(() => {
+        if (!isNearViewport || isMobile === null || prefersReducedMotion) return;
+        const el = containerRef.current;
+        if (!el) return;
+
+        const pauseAll = () => {
+            if (crossfadePauseTimerRef.current) {
+                clearTimeout(crossfadePauseTimerRef.current);
+                crossfadePauseTimerRef.current = null;
+            }
+            for (const video of Object.values(videoRefs.current)) {
+                if (video && !video.paused) video.pause();
+            }
+        };
+
+        const syncPlayback = (rewindActive: boolean) => {
+            if (!isInViewportRef.current || document.hidden) {
+                pauseAll();
+                return;
+            }
+
+            const activeVideo = videoRefs.current[activeId];
+            if (activeVideo) {
+                if (activeVideo.readyState >= 3) {
+                    setVideoReady((prev) =>
+                        prev[activeId] ? prev : { ...prev, [activeId]: true },
+                    );
+                }
+                if (rewindActive) {
+                    try {
+                        activeVideo.currentTime = 0;
+                    } catch {
+                        /* some browsers throw if the video isn't loaded yet — safe to ignore */
+                    }
+                }
+                const playPromise = activeVideo.play();
+                if (playPromise && typeof playPromise.catch === "function") {
+                    playPromise.catch(() => {
+                        /* autoplay was blocked or interrupted — leave the poster visible */
+                    });
+                }
+            }
+
+            if (crossfadePauseTimerRef.current) {
+                clearTimeout(crossfadePauseTimerRef.current);
+            }
+            crossfadePauseTimerRef.current = setTimeout(() => {
+                crossfadePauseTimerRef.current = null;
+                for (const [id, video] of Object.entries(videoRefs.current)) {
+                    if (id !== activeId && video && !video.paused) {
+                        video.pause();
+                    }
+                }
+            }, 600);
+        };
+
+        const activeChanged = prevActiveIdRef.current !== activeId;
+        prevActiveIdRef.current = activeId;
+
+        const io = new IntersectionObserver(
+            ([entry]) => {
+                isInViewportRef.current = entry.isIntersecting;
+                syncPlayback(false);
+            },
+            { threshold: 0.01 },
+        );
+        io.observe(el);
+
+        const handleVisibility = () => syncPlayback(false);
+        document.addEventListener("visibilitychange", handleVisibility);
+
+        // If already in viewport (e.g. user clicked a project), sync now.
+        if (isInViewportRef.current) {
+            syncPlayback(activeChanged);
         }
-        const playPromise = v.play();
-        if (playPromise && typeof playPromise.catch === "function") {
-            playPromise.catch(() => {
-                /* autoplay was blocked or interrupted — leave the poster visible */
-            });
-        }
-    }, [activeId, isMobile]);
+
+        return () => {
+            io.disconnect();
+            document.removeEventListener("visibilitychange", handleVisibility);
+            if (crossfadePauseTimerRef.current) {
+                clearTimeout(crossfadePauseTimerRef.current);
+                crossfadePauseTimerRef.current = null;
+            }
+        };
+    }, [activeId, isMobile, isNearViewport, prefersReducedMotion]);
 
     // ── Intro animation (label → project list → description) ───────────────
     useGSAP(
@@ -291,9 +399,10 @@ export default function WorkSection() {
                 window.open(project.url, "_blank", "noopener,noreferrer");
                 return;
             }
+            warmProject(project.id);
             setActiveId(project.id);
         },
-        [activeId],
+        [activeId, warmProject],
     );
 
     return (
@@ -306,35 +415,38 @@ export default function WorkSection() {
             <div
                 className="work-media absolute inset-0 z-0"
             >
-                {/* Fallback image for the active project. Only the active
-                    project's image is in the DOM at a time; it shows while
-                    that project's video is still loading / has failed, and
-                    fades out as soon as the video is ready. */}
-                <Image
-                    src={fallbackSrc}
-                    alt={`${activeProject.name} showcase`}
-                    fill
-                    priority={activeId === projects[0].id}
-                    sizes="100vw"
-                    className="object-cover"
-                    style={{
-                        position: "absolute",
-                        inset: 0,
-                        width: "100%",
-                        height: "100%",
-                        objectFit: "cover",
-                        objectPosition: "center",
-                        opacity: !activeReady || activeFailed ? 1 : 0,
-                        transition: "opacity 600ms ease-out",
-                    }}
-                />
+                {/* Fallback image for the active project. Rendered once we are
+                    approaching the section and know the responsive breakpoint,
+                    so mobile never fetches desktop posters on initial load. */}
+                {isNearViewport && fallbackSrc && (
+                    <Image
+                        src={fallbackSrc}
+                        alt={`${activeProject.name} showcase`}
+                        fill
+                        sizes="100vw"
+                        className="object-cover"
+                        style={{
+                            position: "absolute",
+                            inset: 0,
+                            width: "100%",
+                            height: "100%",
+                            objectFit: "cover",
+                            objectPosition: "center",
+                            opacity: !activeReady || activeFailed ? 1 : 0,
+                            transition: "opacity 600ms ease-out",
+                        }}
+                    />
+                )}
 
-                {/* All showcase videos stay mounted so the browser can cache
-                    the data. Switching projects is just a CSS opacity flip;
-                    if a video was already playing, it shows immediately. */}
+                {/* Only attach video sources once approaching the section and
+                    the responsive breakpoint is known, and only for the active
+                    or hovered/visited projects so unused videos don't fetch. */}
                 {!prefersReducedMotion &&
+                    isNearViewport &&
+                    isMobile !== null &&
                     projects.map((project) => {
                         const isActive = project.id === activeId;
+                        const isWarmed = isActive || warmedIds[project.id] === true;
                         const projectReady = videoReady[project.id] === true;
                         const projectFailed = videoFailed[project.id] === true;
                         return (
@@ -342,43 +454,48 @@ export default function WorkSection() {
                                 key={project.id}
                                 data-video-id={project.id}
                                 src={
-                                    isMobile
-                                        ? project.mobileShowcase
-                                        : project.desktopShowcase
+                                    isWarmed
+                                        ? isMobile
+                                            ? project.mobileShowcase
+                                            : project.desktopShowcase
+                                        : undefined
                                 }
                                 poster={
-                                    isMobile
-                                        ? project.mobileFallback
-                                        : project.desktopFallback
+                                    isWarmed
+                                        ? isMobile
+                                            ? project.mobileFallback
+                                            : project.desktopFallback
+                                        : undefined
                                 }
-                                preload={isActive ? "auto" : "metadata"}
+                                preload={isWarmed ? "auto" : "none"}
                                 muted
                                 loop
                                 playsInline
-                                autoPlay={isActive}
                                 ref={(el) => {
-                                    if (el && el.readyState >= 3 && !videoReady[project.id]) {
-                                        setVideoReady((prev) => ({ ...prev, [project.id]: true }));
-                                    }
+                                    videoRefs.current[project.id] = el;
                                 }}
                                 onLoadedData={() =>
-                                    setVideoReady((prev) => ({
-                                        ...prev,
-                                        [project.id]: true,
-                                    }))
+                                    setVideoReady((prev) =>
+                                        prev[project.id]
+                                            ? prev
+                                            : { ...prev, [project.id]: true },
+                                    )
                                 }
                                 onCanPlay={() =>
-                                    setVideoReady((prev) => ({
-                                        ...prev,
-                                        [project.id]: true,
-                                    }))
+                                    setVideoReady((prev) =>
+                                        prev[project.id]
+                                            ? prev
+                                            : { ...prev, [project.id]: true },
+                                    )
                                 }
-                                onError={() =>
-                                    setVideoFailed((prev) => ({
-                                        ...prev,
-                                        [project.id]: true,
-                                    }))
-                                }
+                                onError={() => {
+                                    if (!isWarmed) return;
+                                    setVideoFailed((prev) =>
+                                        prev[project.id]
+                                            ? prev
+                                            : { ...prev, [project.id]: true },
+                                    );
+                                }}
                                 className="absolute inset-0"
                                 style={{
                                     position: "absolute",
@@ -449,6 +566,8 @@ export default function WorkSection() {
                                 type="button"
                                 data-project-id={project.id}
                                 onClick={() => handleProjectClick(project)}
+                                onMouseEnter={() => warmProject(project.id)}
+                                onFocus={() => warmProject(project.id)}
                                 className="group relative inline-flex items-center gap-1 text-left text-lg sm:text-xl md:text-2xl lg:text-2xl leading-[1.1] tracking-tight font-kh-teka font-medium text-white transition-[opacity,transform,color] duration-300 hover:opacity-100"
                                 style={{
                                     opacity: isSelected ? 1 : 0.55,

@@ -75,6 +75,12 @@ export default function SmoothScroll({
     window.addEventListener("scrolllock:start", handleLockStart);
     window.addEventListener("scrolllock:end", handleLockEnd);
 
+    // LoadingScreen is mounted before SmoothScroll, so its effect can
+    // dispatch scrolllock:start before these listeners are attached.
+    if (document.documentElement.dataset.scrollLocked === "true") {
+      lenis.stop();
+    }
+
     return () => {
       gsap.ticker.remove(tickerUpdate);
       lenis.off("scroll", ScrollTrigger.update);

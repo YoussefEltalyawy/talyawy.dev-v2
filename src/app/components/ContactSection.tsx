@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useGSAP } from "@gsap/react";
@@ -27,8 +27,51 @@ if (typeof window !== "undefined") {
   gsap.registerPlugin(ScrollTrigger);
 }
 
+const CANVAS_CLASSNAME =
+  "absolute bottom-12 right-0 w-full h-[55%] lg:inset-y-0 lg:h-full lg:w-[55%] opacity-60 lg:opacity-100";
+
 export default function ContactSection() {
   const containerRef = useRef<HTMLElement>(null);
+  const [shouldLoadCanvas, setShouldLoadCanvas] = useState(false);
+
+  // Defer loading the DitherHandCanvas chunk + video until the user is
+  // approaching Contact (or navigates directly to #contact).
+  useEffect(() => {
+    if (shouldLoadCanvas) return;
+
+    const loadNow = () => setShouldLoadCanvas(true);
+
+    if (window.location.hash === "#contact") {
+      loadNow();
+      return;
+    }
+
+    const handleHashChange = () => {
+      if (window.location.hash === "#contact") loadNow();
+    };
+    window.addEventListener("hashchange", handleHashChange);
+
+    const el = containerRef.current;
+    if (!el) {
+      return () => window.removeEventListener("hashchange", handleHashChange);
+    }
+
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          loadNow();
+          io.disconnect();
+        }
+      },
+      { rootMargin: "900px 0px", threshold: 0 }
+    );
+    io.observe(el);
+
+    return () => {
+      io.disconnect();
+      window.removeEventListener("hashchange", handleHashChange);
+    };
+  }, [shouldLoadCanvas]);
 
   useGSAP(
     () => {
@@ -62,7 +105,11 @@ export default function ContactSection() {
       className="relative w-full min-h-screen overflow-hidden bg-[#111B11] text-[#e8ddd0]"
     >
       {/* Dithered reaching-hands visual */}
-      <DitherHandCanvas className="absolute bottom-12 right-0 w-full h-[55%] lg:inset-y-0 lg:h-full lg:w-[55%] opacity-60 lg:opacity-100" />
+      {shouldLoadCanvas ? (
+        <DitherHandCanvas className={CANVAS_CLASSNAME} />
+      ) : (
+        <div className={CANVAS_CLASSNAME} aria-hidden />
+      )}
 
       {/* Content */}
       <div className="relative z-10 flex min-h-screen flex-col px-8 md:px-12 py-10 md:py-14">

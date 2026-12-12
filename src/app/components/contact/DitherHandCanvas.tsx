@@ -110,7 +110,9 @@ export default function DitherHandCanvas({
   
   const [video, setVideo] = useState<HTMLVideoElement | null>(null);
   const [ready, setReady] = useState(false);
+  const [isCanvasActive, setIsCanvasActive] = useState(false);
   const isVisibleRef = useRef(false);
+  const isCanvasNearRef = useRef(false);
   const [reducedMotion, setReducedMotion] = useState(false);
   
   // Shader is a "cursor device" luxury (desktop/laptop with a real mouse).
@@ -119,7 +121,7 @@ export default function DitherHandCanvas({
   // always gets the lightweight video instead, since the shader is what
   // fails/crashes on those GPUs. This is a hardware/input capability check,
   // not a screen-size check, so it doesn't misfire on big tablets.
-  const [isMobileOrTablet, setIsMobileOrTablet] = useState(false);
+  const [isMobileOrTablet, setIsMobileOrTablet] = useState<boolean | null>(null);
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
@@ -131,6 +133,10 @@ export default function DitherHandCanvas({
     return () => mq.removeEventListener("change", update);
   }, []);
 
+  const canResolveMode = mounted && isMobileOrTablet !== null && tier !== "pending";
+  const showFallbackVideo =
+    tier === "low" || tier === "none" || isMobileOrTablet === true;
+
   useEffect(() => {
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
     setReducedMotion(mq.matches);
@@ -141,8 +147,10 @@ export default function DitherHandCanvas({
 
   // Create + own the <video> element manually so we control exactly when
   // it plays (paused off-screen / hidden tab / reduced-motion) for desktop.
+  // Wait until both pointer capability and GPU tier have resolved so low/none
+  // tier desktops never fetch the desktop video alongside the fallback video.
   useEffect(() => {
-    if (isMobileOrTablet || !mounted) return;
+    if (!canResolveMode || showFallbackVideo) return;
 
     let cancelled = false;
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -213,17 +221,16 @@ export default function DitherHandCanvas({
       el.src = "";
       el.remove();
       videoRef.current = null;
+      setVideo(null);
+      setReady(false);
     };
-  }, [videoSrc, isMobileOrTablet, mounted]);
+  }, [videoSrc, canResolveMode, showFallbackVideo]);
 
-  // Pause/play based on viewport visibility + tab visibility + reduced motion.
+  // Pause/play based on viewport visibility + tab visibility + reduced motion,
+  // and gate the WebGL Canvas frameloop so it renders nothing when offscreen
+  // or when the tab is hidden.
   useEffect(() => {
-    // Not mounted yet is the normal, expected state on the very first effect
-    // pass (mounted flips true moments later in the effect above, which
-    // re-runs this one) — nothing to sync yet, so just wait for that re-run.
-    if (!mounted || !wrapperRef.current) return;
-
-    const showFallbackVideo = tier === "low" || tier === "none" || isMobileOrTablet;
+    if (!canResolveMode || !wrapperRef.current) return;
 
     const syncPlayback = () => {
       const el = showFallbackVideo ? mobileVideoRef.current : videoRef.current;
@@ -240,6 +247,10 @@ export default function DitherHandCanvas({
       }
     };
 
+    const syncCanvas = () => {
+      setIsCanvasActive(isCanvasNearRef.current && !document.hidden);
+    };
+
     const io = new IntersectionObserver(
       ([entry]) => {
         isVisibleRef.current = entry.isIntersecting;
@@ -249,22 +260,38 @@ export default function DitherHandCanvas({
     );
     io.observe(wrapperRef.current);
 
-    document.addEventListener("visibilitychange", syncPlayback);
+    const canvasIo = new IntersectionObserver(
+      ([entry]) => {
+        isCanvasNearRef.current = entry.isIntersecting;
+        syncCanvas();
+      },
+      { rootMargin: "150px 0px", threshold: 0 }
+    );
+    canvasIo.observe(wrapperRef.current);
+
+    const handleVisibility = () => {
+      syncPlayback();
+      syncCanvas();
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
 
     // Reduced-motion / video-ready changes also need a resync.
     syncPlayback();
+    syncCanvas();
 
     return () => {
       io.disconnect();
-      document.removeEventListener("visibilitychange", syncPlayback);
+      canvasIo.disconnect();
+      document.removeEventListener("visibilitychange", handleVisibility);
     };
-  }, [video, ready, reducedMotion, isMobileOrTablet, tier, mounted]);
+  }, [video, ready, reducedMotion, showFallbackVideo, canResolveMode]);
 
   // Track mouse globally to bypass pointer-events blocking from sibling overlays (like the content div).
   useEffect(() => {
-    if (isMobileOrTablet || !mounted) return;
+    if (!canResolveMode || showFallbackVideo) return;
 
     const handleGlobalMove = (e: MouseEvent) => {
+      if (!isVisibleRef.current) return;
       const rect = wrapperRef.current?.getBoundingClientRect();
       if (!rect) return;
       
@@ -287,13 +314,11 @@ export default function DitherHandCanvas({
     return () => {
       window.removeEventListener("mousemove", handleGlobalMove);
     };
-  }, [isMobileOrTablet, mounted]);
+  }, [canResolveMode, showFallbackVideo]);
 
-  if (!mounted) {
+  if (!canResolveMode) {
     return <div ref={wrapperRef} className={className || "relative"} aria-hidden />;
   }
-
-  const showFallbackVideo = tier === "low" || tier === "none" || isMobileOrTablet;
 
   return (
     <div
@@ -331,6 +356,7 @@ export default function DitherHandCanvas({
       ) : (
         video && (
           <Canvas
+            frameloop={isCanvasActive ? "always" : "never"}
             orthographic
             camera={{ position: [0, 0, 10], zoom: 1 }}
             dpr={[1, 1.5]}

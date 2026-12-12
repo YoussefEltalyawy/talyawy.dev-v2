@@ -1,7 +1,7 @@
 "use client";
 
-import { Canvas, useThree } from "@react-three/fiber";
-import { Suspense, useState, useEffect, useRef, useCallback } from "react";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { Suspense, useState, useEffect, useLayoutEffect, useRef, useCallback } from "react";
 import { preload } from "react-dom";
 import Image from "next/image";
 import { ShaderGradient } from "@shadergradient/react";
@@ -114,6 +114,28 @@ function StaticWaveBackdrop() {
   );
 }
 
+// R3F resets clock.elapsedTime to 0 whenever `frameloop` switches between
+// "always" and "never". Track the last elapsed time while active and restore
+// it on resume so shader animations keep their phase across offscreen pauses.
+function PreserveClockOnFrameloop({ active }: { active: boolean }) {
+  const get = useThree((state) => state.get);
+  const savedElapsedRef = useRef(0);
+  const wasActiveRef = useRef(active);
+
+  useFrame(({ clock: frameClock }) => {
+    savedElapsedRef.current = frameClock.elapsedTime;
+  });
+
+  useLayoutEffect(() => {
+    if (!wasActiveRef.current && active && savedElapsedRef.current > 0) {
+      get().clock.elapsedTime = savedElapsedRef.current;
+    }
+    wasActiveRef.current = active;
+  }, [active, get]);
+
+  return null;
+}
+
 // Static CSS title used both for the fully-WebGL-disabled path and as the
 // resilience fallback when the 3D text fails to mount in time. Kept as its
 // own component so both call sites stay pixel-identical.
@@ -132,6 +154,7 @@ function StaticTitleWordmark({ className = "" }: { className?: string }) {
 export default function Hero() {
   preloadHeroAssets();
 
+  const heroRef = useRef<HTMLDivElement>(null);
   const canvasWrapperRef = useRef<HTMLDivElement>(null);
   const waveGroupRef = useRef<THREE.Group | null>(null);
   const textGroupRef = useRef<THREE.Group | null>(null);
@@ -139,6 +162,8 @@ export default function Hero() {
   const [safeAreaBottom, setSafeAreaBottom] = useState(0);
   const [isContextLost, setIsContextLost] = useState(false);
   const [showTitleFallback, setShowTitleFallback] = useState(false);
+  const [isHeroActive, setIsHeroActive] = useState(true);
+  const isHeroInViewRef = useRef(true);
 
   // Hardware-based tier (RAM, cores, WebGL max texture size, GPU renderer
   // string) — NOT a screen-size/mobile check. An iPhone 13 stays on the
@@ -177,6 +202,32 @@ export default function Hero() {
       window.dispatchEvent(new Event("hero:ready"));
     }
   }, []);
+
+  useEffect(() => {
+    const el = heroRef.current;
+    if (!el) return;
+
+    const syncActive = () => {
+      setIsHeroActive(isHeroInViewRef.current && !document.hidden);
+    };
+
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        isHeroInViewRef.current = entry.isIntersecting;
+        syncActive();
+      },
+      { rootMargin: "200px 0px", threshold: 0 }
+    );
+    io.observe(el);
+
+    document.addEventListener("visibilitychange", syncActive);
+    syncActive();
+
+    return () => {
+      io.disconnect();
+      document.removeEventListener("visibilitychange", syncActive);
+    };
+  }, [tier, isContextLost]);
 
   useEffect(() => {
     const handleResize = () => setIsMobile(window.innerWidth < 768);
@@ -546,6 +597,7 @@ export default function Hero() {
 
   return (
     <div
+      ref={heroRef}
       className="relative w-full h-[100svh] overflow-hidden bg-black"
       style={{ pointerEvents: "none" }}
     >
@@ -579,7 +631,7 @@ export default function Hero() {
         style={!isLowTier ? { filter: "blur(20px)", willChange: "filter, opacity" } : { willChange: "opacity" }}
       >
         <Canvas
-          frameloop={isLowTier ? "demand" : "always"}
+          frameloop={!isHeroActive ? "never" : isLowTier ? "demand" : "always"}
           onCreated={({ gl }) => {
             gl.domElement.addEventListener("webglcontextlost", (e) => {
               e.preventDefault();
@@ -603,6 +655,7 @@ export default function Hero() {
             toneMappingExposure: 1.5,
           }}
         >
+          <PreserveClockOnFrameloop active={isHeroActive} />
           <ambientLight intensity={1.5} />
           <directionalLight position={[10, 10, 5]} intensity={2.5} />
           <directionalLight position={[-10, -10, -5]} intensity={1} />
