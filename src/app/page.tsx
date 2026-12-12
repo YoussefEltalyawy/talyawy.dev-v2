@@ -1,9 +1,9 @@
-import Hero from '@/app/components/hero/Hero';
-import AtmosphereSection from '@/app/components/AtmosphereSection';
-import WorkSection from '@/app/components/WorkSection';
-import ServicesSection from './components/ServiceSection';
-import ContactSection from './components/ContactSection';
-import Footer from './components/Footer';
+import Hero from "@/app/components/hero/Hero";
+import AtmosphereSection from "@/app/components/AtmosphereSection";
+import WorkSection from "@/app/components/WorkSection";
+import ServicesSection from "@/app/components/ServiceSection";
+import ContactSection from "@/app/components/ContactSection";
+import Footer from "@/app/components/Footer";
 
 export default function Home() {
   return (
@@ -11,7 +11,7 @@ export default function Home() {
       <Hero />
       <AtmosphereSection />
       <WorkSection />
-      <ServicesSection/>
+      <ServicesSection />
       <ContactSection />
       <Footer />
     </>

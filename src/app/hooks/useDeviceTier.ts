@@ -77,10 +77,7 @@ function subscribe(listener: () => void) {
 }
 
 function getSnapshot(): DeviceTier {
-  const override = getDeviceTierOverride();
-  if (override) return override;
-  ensureDetectionStarted();
-  return detectedTier;
+  return getDeviceTierOverride() ?? detectedTier;
 }
 
 function getServerSnapshot(): DeviceTier {

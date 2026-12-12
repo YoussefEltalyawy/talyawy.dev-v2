@@ -491,6 +491,10 @@ export default function WorkSection() {
                                     height: "100%",
                                     objectFit: "cover",
                                     objectPosition: "center",
+                                    transform:
+                                        !isMobile && project.desktopVideoScale
+                                            ? `scale(${project.desktopVideoScale})`
+                                            : undefined,
                                     opacity:
                                         isActive && projectReady && !projectFailed
                                             ? 1
