@@ -74,10 +74,17 @@ export default function LoadingScreen() {
     window.addEventListener("touchmove", preventTouchMove, { passive: false });
 
     // Tell SmoothScroll's Lenis instance to pause too, so its own
-    // rAF-driven scroll doesn't fight the lock above.
+    // rAF-driven scroll doesn't fight the lock above. Expose the active
+    // lock state on the root element so SmoothScroll can read it if it
+    // subscribes after this effect runs.
+    root.dataset.scrollLocked = "true";
     window.dispatchEvent(new Event("scrolllock:start"));
 
+    let unlocked = false;
     const unlockScroll = () => {
+      if (unlocked) return;
+      unlocked = true;
+      delete root.dataset.scrollLocked;
       root.style.overflow = previousHtmlOverflow;
       document.body.style.overflow = previousBodyOverflow;
       root.style.touchAction = previousHtmlTouchAction;
@@ -162,7 +169,7 @@ export default function LoadingScreen() {
       if (fadeTimer) clearTimeout(fadeTimer);
       if (maxWaitTimer) clearTimeout(maxWaitTimer);
       window.removeEventListener("hero:ready", onHeroReady);
-      if (!doneRef.current) unlockScroll();
+      unlockScroll();
     };
   }, []);
 
