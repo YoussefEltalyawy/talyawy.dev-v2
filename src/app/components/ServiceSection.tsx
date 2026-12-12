@@ -4,6 +4,7 @@ import { useRef } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useGSAP } from "@gsap/react";
+import NoiseOverlay from "./NoiseOverlay";
 
 if (typeof window !== "undefined") {
   gsap.registerPlugin(ScrollTrigger);
@@ -137,15 +138,7 @@ export default function ServicesSection() {
       </div>
 
       {/* Noise overlay */}
-      <div
-        aria-hidden
-        className="absolute inset-0 pointer-events-none opacity-[0.35] z-0"
-        style={{
-          backgroundImage: "url('/noise.webp')",
-          backgroundRepeat: "repeat",
-          backgroundSize: "120px",
-        }}
-      />
+      <NoiseOverlay className="opacity-[0.35] z-0" />
 
 
       {/* ── Content ─────────────────────────────────────────────────────────── */}

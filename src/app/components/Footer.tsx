@@ -5,6 +5,7 @@ import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useGSAP } from "@gsap/react";
 import AsciiWordmark from "./footer/AsciiWordmark";
+import NoiseOverlay from "./NoiseOverlay";
 
 if (typeof window !== "undefined") {
   gsap.registerPlugin(ScrollTrigger);
@@ -112,15 +113,7 @@ export default function Footer() {
       </div>
 
       {/* Noise overlay, matching every other section */}
-      <div
-        aria-hidden
-        className="absolute inset-0 pointer-events-none opacity-[0.06] z-20"
-        style={{
-          backgroundImage: "url('/noise.webp')",
-          backgroundRepeat: "repeat",
-          backgroundSize: "120px",
-        }}
-      />
+      <NoiseOverlay className="opacity-[0.06] z-20" />
     </footer>
   );
 }

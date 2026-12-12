@@ -1,7 +1,7 @@
 "use client";
 
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { Suspense, useEffect, useLayoutEffect, useRef } from "react";
+import { Suspense, useLayoutEffect, useRef } from "react";
 import dynamic from "next/dynamic";
 import { useTexture } from "@react-three/drei";
 import * as THREE from "three";
@@ -26,14 +26,11 @@ function StaticWaveBackdrop() {
   const textureUrl = isPortraitMobile
     ? "/hero-wave-mobile.webp"
     : "/hero-wave-fallback.webp";
-  const texture = useTexture(textureUrl);
-
-  useEffect(() => {
-    if (texture) {
-      texture.colorSpace = THREE.SRGBColorSpace;
-      texture.needsUpdate = true;
-    }
-  }, [texture]);
+  const texture = useTexture(textureUrl, (loaded) => {
+    const tex = Array.isArray(loaded) ? loaded[0] : loaded;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+  });
 
   const GROUP_SCALE = 2.5;
   const zPosLocal = -1.5 / GROUP_SCALE;

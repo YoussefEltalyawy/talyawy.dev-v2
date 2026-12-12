@@ -6,6 +6,11 @@ import * as THREE from "three";
 import { EffectComposer, Bloom } from "@react-three/postprocessing";
 import "./DitherMaterial";
 import { useDeviceTier } from "@/app/hooks/useDeviceTier";
+import {
+  useIsClient,
+  useMediaQuery,
+  useReducedMotion,
+} from "@/app/hooks/useMediaQuery";
 
 const DITHER_COLORS: [string, string, string, string] = [
   "#111b11",
@@ -13,16 +18,6 @@ const DITHER_COLORS: [string, string, string, string] = [
   "#3f6856",
   "#8adaaa",
 ];
-
-/** Sets the Three.js scene background so bloom has a solid base (no alpha artifacts). */
-function SceneBg() {
-  const { scene } = useThree();
-  useEffect(() => {
-    scene.background = new THREE.Color("#111b11");
-    return () => { scene.background = null; };
-  }, [scene]);
-  return null;
-}
 
 function DitherPlane({
   video,
@@ -113,37 +108,19 @@ export default function DitherHandCanvas({
   const [isCanvasActive, setIsCanvasActive] = useState(false);
   const isVisibleRef = useRef(false);
   const isCanvasNearRef = useRef(false);
-  const [reducedMotion, setReducedMotion] = useState(false);
-  
+  const reducedMotion = useReducedMotion();
+
   // Shader is a "cursor device" luxury (desktop/laptop with a real mouse).
   // Anything without a fine pointer + hover support — phones, tablets
   // (including large tablets that report a desktop-like viewport width) —
-  // always gets the lightweight video instead, since the shader is what
-  // fails/crashes on those GPUs. This is a hardware/input capability check,
-  // not a screen-size check, so it doesn't misfire on big tablets.
-  const [isMobileOrTablet, setIsMobileOrTablet] = useState<boolean | null>(null);
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-    const mq = window.matchMedia("(hover: hover) and (pointer: fine)");
-    const update = () => setIsMobileOrTablet(!mq.matches);
-    update();
-    mq.addEventListener("change", update);
-    return () => mq.removeEventListener("change", update);
-  }, []);
+  // always gets the lightweight video instead.
+  const mounted = useIsClient();
+  const hasFinePointer = useMediaQuery("(hover: hover) and (pointer: fine)");
+  const isMobileOrTablet = mounted ? !hasFinePointer : null;
 
   const canResolveMode = mounted && isMobileOrTablet !== null && tier !== "pending";
   const showFallbackVideo =
     tier === "low" || tier === "none" || isMobileOrTablet === true;
-
-  useEffect(() => {
-    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
-    setReducedMotion(mq.matches);
-    const handler = (e: MediaQueryListEvent) => setReducedMotion(e.matches);
-    mq.addEventListener("change", handler);
-    return () => mq.removeEventListener("change", handler);
-  }, []);
 
   // Create + own the <video> element manually so we control exactly when
   // it plays (paused off-screen / hidden tab / reduced-motion) for desktop.
@@ -368,7 +345,7 @@ export default function DitherHandCanvas({
             }}
             style={{ pointerEvents: "none" }}
           >
-            <SceneBg />
+            <color attach="background" args={["#111b11"]} />
             <DitherPlane video={video} ready={ready} mouseRef={mouseUvRef} />
             <EffectComposer>
               <Bloom

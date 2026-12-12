@@ -14,6 +14,11 @@ import SplitType from "split-type";
 import Image from "next/image";
 import { projects, type Project } from "@/app/data/projects";
 import { useDeviceTier } from "@/app/hooks/useDeviceTier";
+import {
+    useIsClient,
+    useMediaQuery,
+    useReducedMotion,
+} from "@/app/hooks/useMediaQuery";
 
 if (typeof window !== "undefined") {
     gsap.registerPlugin(ScrollTrigger);
@@ -43,7 +48,9 @@ export default function WorkSection() {
     // appears for projects whose video truly isn't ready / has failed.
     const [videoReady, setVideoReady] = useState<Record<string, boolean>>({});
     const [videoFailed, setVideoFailed] = useState<Record<string, boolean>>({});
-    const [isMobile, setIsMobile] = useState<boolean | null>(null);
+    const isClient = useIsClient();
+    const isMobileViewport = useMediaQuery("(max-width: 767px)");
+    const isMobile = isClient ? isMobileViewport : null;
     const [isNearViewport, setIsNearViewport] = useState(false);
     const [warmedIds, setWarmedIds] = useState<Record<string, boolean>>(() => ({
         [projects[0].id]: true,
@@ -63,17 +70,8 @@ export default function WorkSection() {
 
     // Reduced motion + weak devices: keep the showcase media static and
     // skip every expensive visual (filter: blur, SplitType, scale).
-    // Declared early so the intro and description effects can read it.
     const isLowTier = tier === "low";
-    const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
-    useEffect(() => {
-        const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
-        setPrefersReducedMotion(mq.matches);
-        const handler = (e: MediaQueryListEvent) =>
-            setPrefersReducedMotion(e.matches);
-        mq.addEventListener("change", handler);
-        return () => mq.removeEventListener("change", handler);
-    }, []);
+    const prefersReducedMotion = useReducedMotion();
     const cheap = isLowTier || prefersReducedMotion;
 
     const activeProject = useMemo<Project>(
@@ -83,17 +81,6 @@ export default function WorkSection() {
 
     const activeReady = videoReady[activeId] === true;
     const activeFailed = videoFailed[activeId] === true;
-
-    // ── Responsive detection ─────────────────────────────────────────────────
-    // Resolve mobile vs desktop before attaching any video/poster src so
-    // mobile never fetches desktop showcase assets on initial render.
-    useEffect(() => {
-        const mq = window.matchMedia("(max-width: 767px)");
-        const update = () => setIsMobile(mq.matches);
-        update();
-        mq.addEventListener("change", update);
-        return () => mq.removeEventListener("change", update);
-    }, []);
 
     // Reset readiness when crossing the mobile/desktop breakpoint so the new
     // responsive source tracks load/error state cleanly.
