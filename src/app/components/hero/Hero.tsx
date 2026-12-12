@@ -37,9 +37,9 @@ const TITLE_FALLBACK_GRACE_MS = 4000;
 function StaticTitleWordmark({ className = "" }: { className?: string }) {
   return (
     <div
-      className={`absolute inset-0 flex items-end justify-center pb-[10vh] pointer-events-none ${className}`}
+      className={`absolute inset-0 flex items-end justify-center px-[4vw] pb-[10vh] pointer-events-none ${className}`}
     >
-      <h1 className="font-editorial text-[#c8d8d8] text-[23vw] leading-none opacity-90 tracking-tighter">
+      <h1 className="font-editorial text-[#c8d8d8] text-[min(19vw,43vh)] leading-none opacity-90 tracking-tighter whitespace-nowrap">
         talyawy
       </h1>
     </div>
