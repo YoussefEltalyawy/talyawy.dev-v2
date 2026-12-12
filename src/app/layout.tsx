@@ -20,6 +20,7 @@ const ppEditorialNew = localFont({
   ],
   variable: "--font-editorial",
   display: "swap",
+  preload: false,
 });
 
 const khTeka = localFont({

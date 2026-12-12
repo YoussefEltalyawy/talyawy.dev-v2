@@ -1,29 +1,18 @@
 "use client";
 
-import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { Suspense, useState, useEffect, useLayoutEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { preload } from "react-dom";
+import dynamic from "next/dynamic";
 import Image from "next/image";
-import { ShaderGradient } from "@shadergradient/react";
-import { useTexture } from "@react-three/drei";
-import LiquidGlassText from "./HeroText";
-import { ensureShaderGradientCompat } from "./shadergradient-compat";
-import { useDeviceTier } from "@/app/hooks/useDeviceTier";
-import { ErrorBoundary } from "@/app/components/ErrorBoundary";
-
-import * as THREE from "three";
+import type * as THREE from "three";
 import gsap from "gsap";
+import { useDeviceTier } from "@/app/hooks/useDeviceTier";
 
-// The very first paint of this section is what the browser measures for
-// Largest Contentful Paint, so the two assets the WebGL text/wave need are
-// hinted as early as possible. Calling react-dom's `preload` during render
-// (rather than in an effect) lets Next.js flush the resulting
-// <link rel="preload"> into the streamed HTML <head>, well before hydration.
-function preloadHeroAssets() {
-  preload("/fonts/editorial.json", { as: "fetch", crossOrigin: "anonymous" });
-  preload("/hero-wave-fallback.webp", { as: "image" });
-  preload("/hero-wave-mobile.webp", { as: "image" });
-}
+// Client-split the WebGL scene so the no-WebGL path never downloads Three/R3F/Drei,
+// and the initial HTML/JS parse isn't blocked on 3D libraries before tier detection.
+const HeroSceneCanvas = dynamic(() => import("./HeroSceneCanvas"), {
+  ssr: false,
+});
 
 // Worst-case safety net for the intro reveal. This used to be 5000ms, which
 // meant that any time the natural readiness path was slow (cold cache, slow
@@ -42,100 +31,6 @@ const READINESS_POLL_INTERVAL_MS = 100;
 // permanently missing — regardless of what caused the 3D text to fail.
 const TITLE_FALLBACK_GRACE_MS = 4000;
 
-ensureShaderGradientCompat();
-
-// Low-tier stand-in for the animated ShaderGradient wave. The glass text's
-// MeshTransmissionMaterial renders by sampling whatever is behind it in the
-// scene — with nothing there (e.g. an <img> sitting outside the canvas) it
-// has nothing to refract and comes out invisible. This gives it the same
-// static wave artwork as a real, in-scene textured plane so the FBO capture
-// has something to show through, without ever running the expensive
-// per-pixel water shader that was crashing weak GPUs.
-function StaticWaveBackdrop() {
-  const { viewport, camera, size } = useThree();
-  const isPortraitMobile = size.width < 768 && size.height > size.width;
-  const textureUrl = isPortraitMobile ? "/hero-wave-mobile.webp" : "/hero-wave-fallback.webp";
-  const texture = useTexture(textureUrl);
-
-  useEffect(() => {
-    if (texture) {
-      texture.colorSpace = THREE.SRGBColorSpace;
-      texture.needsUpdate = true;
-    }
-  }, [texture]);
-
-  // The group scale is [2.5, 2.5, 2.5]
-  const GROUP_SCALE = 2.5;
-  const zPosLocal = -1.5 / GROUP_SCALE;
-  const worldZ = zPosLocal * GROUP_SCALE; // -1.5
-
-  // Calculate the actual viewport dimensions at the plane's Z-depth 
-  // to ensure edge-to-edge coverage despite perspective scaling
-  const cameraZ = camera.position.z;
-  const distanceRatio = (cameraZ - worldZ) / cameraZ;
-  
-  const currentVw = viewport.width * distanceRatio;
-  const currentVh = viewport.height * distanceRatio;
-
-  const image = texture.image as any;
-  const imageAspect = image?.width && image?.height ? (image.width / image.height) : (isPortraitMobile ? 9/16 : 1280/720);
-  const screenAspect = currentVw / currentVh;
-
-  // On mobile portrait, use contain-width fitting.
-  // Tablets and desktops, and mobile landscape keep cover-fit.
-  let planeWidth: number;
-  let planeHeight: number;
-
-  if (isPortraitMobile) {
-    // Contain-width: fill the screen width, let height follow naturally
-    planeWidth = currentVw;
-    planeHeight = currentVw / imageAspect;
-  } else {
-    // Cover-fit: fill the entire viewport, crop the excess
-    [planeWidth, planeHeight] =
-      screenAspect > imageAspect
-        ? [currentVw, currentVw / imageAspect]
-        : [currentVh * imageAspect, currentVh];
-  }
-
-  // Align the bottom of the plane with the bottom of the viewport at this depth,
-  // then nudge it down a touch more on mobile portrait so the wave anchors lower.
-  const mobileYNudge = isPortraitMobile ? -0.02 : 0;
-  const yPosLocal = (planeHeight - currentVh) / 2 / GROUP_SCALE + mobileYNudge;
-
-  return (
-    <mesh
-      position={[0, yPosLocal, zPosLocal]}
-      scale={[planeWidth / GROUP_SCALE, planeHeight / GROUP_SCALE, 1]}
-    >
-      <planeGeometry args={[1, 1]} />
-      <meshBasicMaterial map={texture} toneMapped={false} />
-    </mesh>
-  );
-}
-
-// R3F resets clock.elapsedTime to 0 whenever `frameloop` switches between
-// "always" and "never". Track the last elapsed time while active and restore
-// it on resume so shader animations keep their phase across offscreen pauses.
-function PreserveClockOnFrameloop({ active }: { active: boolean }) {
-  const get = useThree((state) => state.get);
-  const savedElapsedRef = useRef(0);
-  const wasActiveRef = useRef(active);
-
-  useFrame(({ clock: frameClock }) => {
-    savedElapsedRef.current = frameClock.elapsedTime;
-  });
-
-  useLayoutEffect(() => {
-    if (!wasActiveRef.current && active && savedElapsedRef.current > 0) {
-      get().clock.elapsedTime = savedElapsedRef.current;
-    }
-    wasActiveRef.current = active;
-  }, [active, get]);
-
-  return null;
-}
-
 // Static CSS title used both for the fully-WebGL-disabled path and as the
 // resilience fallback when the 3D text fails to mount in time. Kept as its
 // own component so both call sites stay pixel-identical.
@@ -152,13 +47,12 @@ function StaticTitleWordmark({ className = "" }: { className?: string }) {
 }
 
 export default function Hero() {
-  preloadHeroAssets();
-
   const heroRef = useRef<HTMLDivElement>(null);
   const canvasWrapperRef = useRef<HTMLDivElement>(null);
   const waveGroupRef = useRef<THREE.Group | null>(null);
   const textGroupRef = useRef<THREE.Group | null>(null);
   const [isMobile, setIsMobile] = useState(false);
+  const [isPortraitMobile, setIsPortraitMobile] = useState<boolean | null>(null);
   const [safeAreaBottom, setSafeAreaBottom] = useState(0);
   const [isContextLost, setIsContextLost] = useState(false);
   const [showTitleFallback, setShowTitleFallback] = useState(false);
@@ -230,11 +124,36 @@ export default function Hero() {
   }, [tier, isContextLost]);
 
   useEffect(() => {
-    const handleResize = () => setIsMobile(window.innerWidth < 768);
+    const handleResize = () => {
+      setIsMobile(window.innerWidth < 768);
+      setIsPortraitMobile(
+        window.innerWidth < 768 && window.innerHeight > window.innerWidth
+      );
+    };
     handleResize();
     window.addEventListener("resize", handleResize);
     return () => window.removeEventListener("resize", handleResize);
   }, []);
+
+  // Only preload assets actually needed by the resolved tier & viewport:
+  // - 3D font JSON only for WebGL tiers (high/low), never for tier "none".
+  // - Static wave image only for tiers that render it (low/none), and only
+  //   the variant matching the current orientation.
+  useEffect(() => {
+    if (tier === "pending") return;
+    if ((tier === "high" || tier === "low") && !isContextLost) {
+      preload("/fonts/editorial.json", {
+        as: "fetch",
+        crossOrigin: "anonymous",
+      });
+    }
+    if ((tier === "low" || tier === "none" || isContextLost) && isPortraitMobile !== null) {
+      preload(
+        isPortraitMobile ? "/hero-wave-mobile.webp" : "/hero-wave-fallback.webp",
+        { as: "image" }
+      );
+    }
+  }, [tier, isContextLost, isPortraitMobile]);
 
   useEffect(() => {
     const div = document.createElement("div");
@@ -518,6 +437,10 @@ export default function Hero() {
     setTimeout(signalHeroReady, 650);
   }, [signalHeroReady]);
 
+  const handleContextLost = useCallback(() => {
+    setIsContextLost(true);
+  }, []);
+
   const isWebGLDisabled = tier === "none" || isContextLost;
 
   // The no-WebGL fallback below is plain HTML/CSS with no opacity/fade
@@ -564,30 +487,24 @@ export default function Hero() {
           ))}
         </div>
         
-        {/* Cover-fit fallback wave images aligned to bottom */}
-        {/* Landscape / Desktop fallback */}
-        <div className="absolute inset-0 hidden md:block landscape:block">
-          <Image
-            src="/hero-wave-fallback.webp"
-            alt=""
-            fill
-            priority
-            sizes="100vw"
-            className="object-cover object-bottom"
-          />
-        </div>
-
-        {/* Mobile Portrait fallback */}
-        <div className="absolute inset-0 block md:hidden landscape:hidden">
-          <Image
-            src="/hero-wave-mobile.webp"
-            alt=""
-            fill
-            priority
-            sizes="100vw"
-            className="object-cover object-bottom"
-          />
-        </div>
+        {/* Cover-fit fallback wave image aligned to bottom — only mount the
+            matching orientation so mobile never downloads the desktop asset. */}
+        {isPortraitMobile !== null && (
+          <div className="absolute inset-0">
+            <Image
+              src={
+                isPortraitMobile
+                  ? "/hero-wave-mobile.webp"
+                  : "/hero-wave-fallback.webp"
+              }
+              alt=""
+              fill
+              priority
+              sizes="100vw"
+              className="object-cover object-bottom"
+            />
+          </div>
+        )}
 
         {/* Basic CSS fallback for the text */}
         <StaticTitleWordmark />
@@ -630,102 +547,17 @@ export default function Hero() {
         className="absolute inset-0 opacity-0"
         style={!isLowTier ? { filter: "blur(20px)", willChange: "filter, opacity" } : { willChange: "opacity" }}
       >
-        <Canvas
-          frameloop={!isHeroActive ? "never" : isLowTier ? "demand" : "always"}
-          onCreated={({ gl }) => {
-            gl.domElement.addEventListener("webglcontextlost", (e) => {
-              e.preventDefault();
-              setIsContextLost(true);
-            });
-          }}
-          style={{ pointerEvents: "none" }}
-          dpr={isMobile ? [1, 1.5] : [1, 2]}
-          camera={{
-            position: [0, 0, 3.8],
-            fov: 45,
-            near: 0.01,
-            far: 1000,
-          }}
-          gl={{
-            antialias: true,
-            alpha: true,
-            localClippingEnabled: true,
-            powerPreference: "high-performance",
-            toneMapping: THREE.NeutralToneMapping,
-            toneMappingExposure: 1.5,
-          }}
-        >
-          <PreserveClockOnFrameloop active={isHeroActive} />
-          <ambientLight intensity={1.5} />
-          <directionalLight position={[10, 10, 5]} intensity={2.5} />
-          <directionalLight position={[-10, -10, -5]} intensity={1} />
-          <pointLight position={[0, 5, 5]} intensity={2} />
-
-          <Suspense fallback={null}>
-            <group
-              ref={waveGroupRefCallback}
-              scale={[2.5, 2.5, 2.5]}
-              position={isLowTier ? [0, 0, 0] : [0, -2, 0]}
-            >
-              {isLowTier ? (
-                <StaticWaveBackdrop />
-              ) : (
-                <ShaderGradient
-                  control="props"
-                  animate="on"
-                  brightness={0.4}
-                  cAzimuthAngle={180}
-                  cDistance={3.8}
-                  cPolarAngle={80}
-                  cameraZoom={1}
-                  color1="#13906f"
-                  color2="#487548"
-                  color3="#000000"
-                  envPreset="city"
-                  {...({ fov: 40 } as any)}
-                  grain="on"
-                  lightType="3d"
-                  pixelDensity={1}
-                  positionX={0}
-                  positionY={isMobile ? -5.2 : -4.6}
-                  positionZ={0}
-                  reflection={0.1}
-                  rotationX={50}
-                  rotationY={0}
-                  rotationZ={0}
-                  type="waterPlane"
-                  uAmplitude={0}
-                  uDensity={1.5}
-                  uFrequency={0}
-                  uSpeed={0.3}
-                  uStrength={1}
-                  uTime={8}
-                  wireframe={false}
-                />
-              )}
-            </group>
-          </Suspense>
-
-          <Suspense fallback={null}>
-            <ErrorBoundary fallback={null} onError={handleTextRenderError}>
-              <group
-                ref={textGroupRefCallback}
-                position={isLowTier ? [0, 0, 0] : [0, -2.5, 0]}
-              >
-                <LiquidGlassText
-                  text="talyawy"
-                  safeAreaPixels={safeAreaBottom}
-                  onMaterialReady={handleMaterialReady}
-                  isLowTier={isLowTier}
-                />
-              </group>
-            </ErrorBoundary>
-          </Suspense>
-
-          <ambientLight intensity={0.4} />
-          <directionalLight position={[5, 5, 5]} intensity={0.35} />
-          <directionalLight position={[-3, 2, -4]} intensity={0.15} />
-        </Canvas>
+        <HeroSceneCanvas
+          isHeroActive={isHeroActive}
+          isLowTier={isLowTier}
+          isMobile={isMobile}
+          safeAreaBottom={safeAreaBottom}
+          waveGroupRefCallback={waveGroupRefCallback}
+          textGroupRefCallback={textGroupRefCallback}
+          onMaterialReady={handleMaterialReady}
+          onTextRenderError={handleTextRenderError}
+          onContextLost={handleContextLost}
+        />
       </div>
 
       {/* Resilience fallback: only ever shown if the 3D title fails to
