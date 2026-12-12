@@ -11,6 +11,8 @@ export type Project = {
     desktopFallback: string;
     /** Fallback image for mobile devices. */
     mobileFallback: string;
+    /** Optional scale factor to crop baked-in letterbox bars on desktop video. */
+    desktopVideoScale?: number;
 };
 
 export const projects: Project[] = [
@@ -46,6 +48,7 @@ export const projects: Project[] = [
         mobileShowcase: "/salty-mobile-showcase.mp4",
         desktopFallback: "/salty-desktop-fallback.webp",
         mobileFallback: "/salty-mobile-fallback.webp",
+        desktopVideoScale: 1.06,
     },
     {
         id: "ankh",
@@ -57,5 +60,6 @@ export const projects: Project[] = [
         mobileShowcase: "/ankh-mobile-showcase.mp4",
         desktopFallback: "/ankh-desktop-placecholder.webp",
         mobileFallback: "/ankh-mobile-fallback.webp",
+        desktopVideoScale: 1.14,
     },
 ];

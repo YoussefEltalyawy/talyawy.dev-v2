@@ -3,7 +3,7 @@
 import { MeshTransmissionMaterial, Text3D } from "@react-three/drei";
 import { useThree } from "@react-three/fiber";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 
 type Props = {
@@ -23,6 +23,7 @@ export default function LiquidGlassText({
   const liveSize = useThree((state) => state.size);
   const camera = useThree((state) => state.camera);
   const invalidate = useThree((state) => state.invalidate);
+  const meshRef = useRef<THREE.Mesh>(null);
 
   // Mobile browsers (iOS Safari, Chrome for Android) show/hide their
   // address bar *while the page scrolls*, which changes the actual
@@ -85,8 +86,45 @@ export default function LiquidGlassText({
     [yPos, targetScale],
   );
 
+  const centerAndFitMesh = useCallback(
+    (mesh: THREE.Mesh | null) => {
+      if (!mesh?.geometry) return;
+      mesh.geometry.center();
+      mesh.geometry.computeBoundingBox();
+      const box = mesh.geometry.boundingBox;
+      if (box) {
+        const meshWidth = box.max.x - box.min.x;
+        const frontZ = Math.max(Math.abs(box.min.z), Math.abs(box.max.z));
+        // Use distance from origin rather than signed camera.position.z:
+        // on high-tier devices ShaderGradient orbits the camera to azimuth 180°
+        // (negative Z), where camera.position.z is negative.
+        const cameraDistance = camera.position.length();
+        const frustumWidthAtFront =
+          cameraDistance > frontZ
+            ? viewport.width * ((cameraDistance - frontZ) / cameraDistance)
+            : viewport.width;
+        const maxAllowedWidth = frustumWidthAtFront * MAX_VIEWPORT_WIDTH_RATIO;
+        const fitScale =
+          meshWidth > maxAllowedWidth && meshWidth > 0
+            ? maxAllowedWidth / meshWidth
+            : 1;
+        mesh.scale.setScalar(fitScale);
+      }
+      invalidate();
+    },
+    [camera, viewport.width, invalidate],
+  );
+
+  // Re-center and clamp AFTER R3F commits a recreated TextGeometry child
+  // (e.g. when targetScale updates after ShaderGradient adjusts camera FOV).
+  // Relying on <Text3D onUpdate> alone misses child geometry replacement.
+  useLayoutEffect(() => {
+    centerAndFitMesh(meshRef.current);
+  }, [centerAndFitMesh, text, targetScale, bevelSize, isLowTier]);
+
   return (
     <Text3D
+      ref={meshRef}
       font="/fonts/editorial.json"
       size={targetScale}
       height={targetScale * 0.005}
@@ -98,29 +136,7 @@ export default function LiquidGlassText({
       letterSpacing={-0.02}
       position={[0, yPos, 0]}
       rotation={isLowTier ? [0, 0, 0] : [0, Math.PI, 0]}
-      onUpdate={(self) => {
-        // Native, instant centering directly on the geometry.
-        // This permanently prevents any resizing glitches caused by wrapper components!
-        self.geometry.center();
-        self.geometry.computeBoundingBox();
-        const box = self.geometry.boundingBox;
-        if (box) {
-          const meshWidth = box.max.x - box.min.x;
-          const frontZ = Math.max(Math.abs(box.min.z), Math.abs(box.max.z));
-          const cameraZ = camera.position.z;
-          const frustumWidthAtFront =
-            cameraZ > frontZ
-              ? viewport.width * ((cameraZ - frontZ) / cameraZ)
-              : viewport.width;
-          const maxAllowedWidth = frustumWidthAtFront * MAX_VIEWPORT_WIDTH_RATIO;
-          const fitScale =
-            meshWidth > maxAllowedWidth && meshWidth > 0
-              ? maxAllowedWidth / meshWidth
-              : 1;
-          self.scale.setScalar(fitScale);
-        }
-        invalidate();
-      }}
+      onUpdate={centerAndFitMesh}
     >
       {text}
 
