@@ -103,36 +103,18 @@ export default function AtmosphereField({
     const ro = new ResizeObserver(resize);
     ro.observe(wrapper);
 
-    const io = new IntersectionObserver(
-      ([entry]) => {
-        isVisibleRef.current = entry.isIntersecting;
-      },
-      { threshold: 0 }
-    );
-    io.observe(wrapper);
-
-    const handleVisibility = () => {
-      if (document.hidden) isVisibleRef.current = false;
-    };
-    document.addEventListener("visibilitychange", handleVisibility);
-
-    const handleMove = (e: MouseEvent) => {
-      const rect = wrapper.getBoundingClientRect();
-      mouseRef.current.x = e.clientX - rect.left;
-      mouseRef.current.y = e.clientY - rect.top;
-      mouseRef.current.active = true;
-    };
-    window.addEventListener("mousemove", handleMove, { passive: true });
-
     let rafId = 0;
     let last = performance.now();
     let elapsed = 0;
 
     const frame = (now: number) => {
+      if (!isVisibleRef.current || document.hidden) {
+        rafId = 0;
+        return;
+      }
       rafId = requestAnimationFrame(frame);
       const dt = Math.min((now - last) / 1000, 0.05);
       last = now;
-      if (!isVisibleRef.current) return; // paused off-screen / hidden tab
       elapsed += dt;
 
       ctx.clearRect(0, 0, width, height);
@@ -185,10 +167,54 @@ export default function AtmosphereField({
       ctx.globalCompositeOperation = "source-over";
     };
 
-    rafId = requestAnimationFrame(frame);
+    const syncLoop = () => {
+      if (isVisibleRef.current && !document.hidden) {
+        if (!rafId) {
+          last = performance.now();
+          rafId = requestAnimationFrame(frame);
+        }
+      } else if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        isVisibleRef.current = entry.isIntersecting;
+        syncLoop();
+      },
+      { threshold: 0 }
+    );
+    io.observe(wrapper);
+
+    const handleVisibility = () => {
+      if (document.hidden) {
+        isVisibleRef.current = false;
+      } else {
+        const rect = wrapper.getBoundingClientRect();
+        isVisibleRef.current =
+          rect.bottom > 0 &&
+          rect.right > 0 &&
+          rect.top < window.innerHeight &&
+          rect.left < window.innerWidth;
+        mouseRef.current.active = false;
+      }
+      syncLoop();
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
+
+    const handleMove = (e: MouseEvent) => {
+      if (!isVisibleRef.current) return;
+      const rect = wrapper.getBoundingClientRect();
+      mouseRef.current.x = e.clientX - rect.left;
+      mouseRef.current.y = e.clientY - rect.top;
+      mouseRef.current.active = true;
+    };
+    window.addEventListener("mousemove", handleMove, { passive: true });
 
     return () => {
-      cancelAnimationFrame(rafId);
+      if (rafId) cancelAnimationFrame(rafId);
       ro.disconnect();
       io.disconnect();
       document.removeEventListener("visibilitychange", handleVisibility);
